@@ -80,6 +80,8 @@ GLCanvas::GLCanvas(const Eigen::Vector2i& size, const std::string& shader_name, 
   is_backface_culling_enabled = false;
   backface_culling_range = Eigen::Vector2f(0.0f, 1.1f);
 
+  mouse_button_down[0] = mouse_button_down[1] = mouse_button_down[2] = false;
+
   is_partial_rendering_enabled = false;
   clear_partial_rendering_flag = false;
   partial_rendering_clear_thresh = 1e-6;
@@ -484,16 +486,18 @@ void GLCanvas::mouse_control() {
   Eigen::Vector2f p(mouse_pos.x, mouse_pos.y);
 
   for (int i = 0; i < 3; i++) {
-    if (ImGui::IsMouseClicked(i)) {
-      camera_control->mouse(p, i, true);
-    }
-    if (ImGui::IsMouseReleased(i)) {
-      camera_control->mouse(p, i, false);
-    }
-    if (ImGui::IsMouseDragging(i)) {
-      camera_control->drag(p, i);
+    const bool down = io.MouseDown[i];
+    if (down != mouse_button_down[i]) {
+      camera_control->mouse(p, i, down);
+      mouse_button_down[i] = down;
     }
 
+    if (!io.WantCaptureMouse && down && ImGui::IsMouseDragging(i)) {
+      camera_control->drag(p, i);
+    }
+  }
+
+  if (!io.WantCaptureMouse) {
     if (io.KeyCtrl) {
       const double speed_factor = io.KeysDown[GLFW_KEY_LEFT_SHIFT] || io.KeysDown[GLFW_KEY_RIGHT_SHIFT] ? 4.0 : 1.0;
       const double speed = keyboard_control_speed * speed_factor;
@@ -534,8 +538,9 @@ void GLCanvas::mouse_control() {
     }
 
     camera_control->scroll(Eigen::Vector2f(io.MouseWheel, io.MouseWheelH));
-    projection_control->set_depth_range(camera_control->depth_range());
   }
+
+  projection_control->set_depth_range(camera_control->depth_range());
 
   camera_control->update();
 }

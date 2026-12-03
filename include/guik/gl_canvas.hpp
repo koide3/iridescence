@@ -89,6 +89,7 @@ public:
   Eigen::Matrix4f last_projection_view_matrix;
 
   double keyboard_control_speed;
+  bool mouse_button_down[3];  ///< Last mouse button states forwarded to the camera control
 
   std::unique_ptr<glk::GLSLShader> shader;
   std::unique_ptr<glk::GLSLShader> texture_shader;
