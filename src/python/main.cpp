@@ -20,11 +20,13 @@ void define_glk(py::module_& m);
 void define_guik(py::module_& m);
 void define_pfd(py::module_& m);
 void define_imgui(py::module_& m);
+void define_imgui_gen(py::module_& m);
 
 PYBIND11_MODULE(_pyridescence, m) {
   // modules
   define_glk(m);
   define_guik(m);
   define_pfd(m);
+  define_imgui_gen(m);  // registers the ImGui classes (ImVec2, IO, Style, ...) shared with the legacy imgui module
   define_imgui(m);
 }

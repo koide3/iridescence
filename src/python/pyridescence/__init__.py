@@ -7,11 +7,11 @@ are installed in the package directory: os.path.dirname(pyridescence.__file__)
 import sys as _sys
 
 from . import _pyridescence
-from ._pyridescence import gl, glk, guik, imgui, pfd
+from ._pyridescence import gl, glk, guik, imgui, imgui_gen, pfd
 
 # Register the extension's submodules so that `import pyridescence.guik`
 # and `from pyridescence.glk import primitives` work as regular imports.
-for _name in ("gl", "glk", "guik", "imgui", "pfd"):
+for _name in ("gl", "glk", "guik", "imgui", "imgui_gen", "pfd"):
     _sys.modules[f"{__name__}.{_name}"] = getattr(_pyridescence, _name)
 _sys.modules[f"{__name__}.glk.primitives"] = glk.primitives
 
@@ -22,4 +22,4 @@ try:
 except Exception:
     __version__ = "dev"
 
-__all__ = ["gl", "glk", "guik", "imgui", "pfd"]
+__all__ = ["gl", "glk", "guik", "imgui", "imgui_gen", "pfd"]

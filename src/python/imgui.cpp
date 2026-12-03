@@ -12,6 +12,20 @@
 
 namespace py = pybind11;
 
+namespace {
+// Types of the legacy (hand-written) API. The ImGui types themselves are bound by the generated module (imgui_gen),
+// and a C++ type can be registered only once in pybind11.
+struct LegacyImGuiIO : public ImGuiIO {
+  explicit LegacyImGuiIO(const ImGuiIO& io) : ImGuiIO(io) {}
+};
+struct LegacyImGuiStyle : public ImGuiStyle {
+  explicit LegacyImGuiStyle(const ImGuiStyle& style) : ImGuiStyle(style) {}
+};
+struct LegacyImDrawList {
+  ImDrawList* ptr;
+};
+}  // namespace
+
 void define_imgui(py::module_& m) {
   // imgui
   py::module_ imgui_ = m.def_submodule("imgui", "");
@@ -119,34 +133,15 @@ void define_imgui(py::module_& m) {
   imgui_.def("IM_COL32", [](int r, int g, int b, int a) { return IM_COL32(r, g, b, a); }, py::arg("r"), py::arg("g"), py::arg("b"), py::arg("a"));
 
   // structs
-  py::class_<ImVec2>(imgui_, "ImVec2", py::buffer_protocol())
-    .def_buffer([](ImVec2& m) -> py::buffer_info { return py::buffer_info(&m.x, sizeof(float), py::format_descriptor<float>::format(), 1, {2}, {sizeof(float)}); })
-    .def(py::init([](float x, float y) { return std::make_unique<ImVec2>(x, y); }), py::arg("x"), py::arg("y"))
-    .def(
-      py::init([](py::array_t<float> x) {
-        auto r = x.unchecked<1>();
-        return std::make_unique<ImVec2>(r(0), r(1));
-      }),
-      py::arg("xy"))
-    .def_readwrite("x", &ImVec2::x)
-    .def_readwrite("y", &ImVec2::y);
-
-  py::class_<ImVec4>(imgui_, "ImVec4", py::buffer_protocol())
-    .def_buffer([](ImVec4& m) -> py::buffer_info { return py::buffer_info(&m.x, sizeof(float), py::format_descriptor<float>::format(), 1, {4}, {sizeof(float)}); })
-    .def(py::init([](float x, float y, float z, float w) { return std::make_unique<ImVec4>(x, y, z, w); }), py::arg("x"), py::arg("y"), py::arg("z"), py::arg("w"))
-    .def(
-      py::init([](py::array_t<float> x) {
-        auto r = x.unchecked<1>();
-        return std::make_unique<ImVec4>(r(0), r(1), r(2), r(3));
-      }),
-      py::arg("xyzw"))
-    .def_readwrite("x", &ImVec4::x)
-    .def_readwrite("y", &ImVec4::y)
-    .def_readwrite("z", &ImVec4::z)
-    .def_readwrite("w", &ImVec4::w);
+  // ImVec2 / ImVec4 are registered by the generated module (imgui_gen) with the same constructors, fields, and buffer protocol.
+  py::module_ imgui_gen_ = m.attr("imgui_gen");
+  imgui_.attr("ImVec2") = imgui_gen_.attr("ImVec2");
+  imgui_.attr("ImVec4") = imgui_gen_.attr("ImVec4");
 
   // IO
-  py::class_<ImGuiIO>(imgui_, "IO")
+  // ImGuiIO, ImGuiStyle, and ImDrawList are registered by imgui_gen. The legacy API keeps its own (sub)classes,
+  // which return copies and numpy arrays as before.
+  py::class_<LegacyImGuiIO, ImGuiIO>(imgui_, "IO")
     .def_readonly("want_capture_mouse", &ImGuiIO::WantCaptureMouse)
     .def_readonly("want_capture_keyboard", &ImGuiIO::WantCaptureKeyboard)
     .def_readonly("framerate", &ImGuiIO::Framerate)
@@ -165,7 +160,7 @@ void define_imgui(py::module_& m) {
     .def_property_readonly("keys_down", [](const ImGuiIO& io) { return py::array(512, io.KeysDown); })
     .def_property_readonly("nav_inputs", [](const ImGuiIO& io) { return py::array(ImGuiNavInput_COUNT, io.NavInputs); });
 
-  py::class_<ImGuiStyle>(imgui_, "Style")
+  py::class_<LegacyImGuiStyle, ImGuiStyle>(imgui_, "Style")
     .def_readwrite("alpha", &ImGuiStyle::Alpha)
     .def_readwrite("disabled_alpha", &ImGuiStyle::DisabledAlpha)
     .def_readwrite("window_padding", &ImGuiStyle::WindowPadding)
@@ -214,11 +209,11 @@ void define_imgui(py::module_& m) {
     });
 
   // DrawList
-  py::class_<ImDrawList, std::shared_ptr<ImDrawList>>(imgui_, "ImDrawList")
+  py::class_<LegacyImDrawList>(imgui_, "ImDrawList")
     .def(
       "add_line",
-      [](ImDrawList* draw_list, const Eigen::Vector2i& p0, const Eigen::Vector2i& p1, unsigned int color, float thickness) {
-        draw_list->AddLine(ImVec2(p0[0], p0[1]), ImVec2(p1[0], p1[1]), color, thickness);
+      [](LegacyImDrawList& draw_list, const Eigen::Vector2i& p0, const Eigen::Vector2i& p1, unsigned int color, float thickness) {
+        draw_list.ptr->AddLine(ImVec2(p0[0], p0[1]), ImVec2(p1[0], p1[1]), color, thickness);
       },
       py::arg("p0"),
       py::arg("p1"),
@@ -226,8 +221,8 @@ void define_imgui(py::module_& m) {
       py::arg("thickness") = 1.0f)
     .def(
       "add_rect_filled",
-      [](ImDrawList* draw_list, const Eigen::Vector2i& p0, const Eigen::Vector2i& p1, unsigned int color, float rounding, int flags) {
-        draw_list->AddRectFilled(ImVec2(p0[0], p0[1]), ImVec2(p1[0], p1[1]), color, rounding, flags);
+      [](LegacyImDrawList& draw_list, const Eigen::Vector2i& p0, const Eigen::Vector2i& p1, unsigned int color, float rounding, int flags) {
+        draw_list.ptr->AddRectFilled(ImVec2(p0[0], p0[1]), ImVec2(p1[0], p1[1]), color, rounding, flags);
       },
       py::arg("p0"),
       py::arg("p1"),
@@ -236,8 +231,8 @@ void define_imgui(py::module_& m) {
       py::arg("flags") = 0)
     .def(
       "add_rect",
-      [](ImDrawList* draw_list, const Eigen::Vector2i& p0, const Eigen::Vector2i& p1, unsigned int color, float rounding, int flags, float thickness) {
-        draw_list->AddRect(ImVec2(p0[0], p0[1]), ImVec2(p1[0], p1[1]), color, rounding, flags, thickness);
+      [](LegacyImDrawList& draw_list, const Eigen::Vector2i& p0, const Eigen::Vector2i& p1, unsigned int color, float rounding, int flags, float thickness) {
+        draw_list.ptr->AddRect(ImVec2(p0[0], p0[1]), ImVec2(p1[0], p1[1]), color, rounding, flags, thickness);
       },
       py::arg("p0"),
       py::arg("p1"),
@@ -247,8 +242,8 @@ void define_imgui(py::module_& m) {
       py::arg("thickness") = 1.0f)
     .def(
       "add_circle",
-      [](ImDrawList* draw_list, const Eigen::Vector2i& center, float radius, unsigned int color, int num_segments, float thickness) {
-        draw_list->AddCircle(ImVec2(center[0], center[1]), radius, color, num_segments, thickness);
+      [](LegacyImDrawList& draw_list, const Eigen::Vector2i& center, float radius, unsigned int color, int num_segments, float thickness) {
+        draw_list.ptr->AddCircle(ImVec2(center[0], center[1]), radius, color, num_segments, thickness);
       },
       py::arg("center"),
       py::arg("radius"),
@@ -257,8 +252,8 @@ void define_imgui(py::module_& m) {
       py::arg("thickness") = 1.0f)
     .def(
       "add_circle_filled",
-      [](ImDrawList* draw_list, const Eigen::Vector2i& center, float radius, unsigned int color, int num_segments) {
-        draw_list->AddCircleFilled(ImVec2(center[0], center[1]), radius, color, num_segments);
+      [](LegacyImDrawList& draw_list, const Eigen::Vector2i& center, float radius, unsigned int color, int num_segments) {
+        draw_list.ptr->AddCircleFilled(ImVec2(center[0], center[1]), radius, color, num_segments);
       },
       py::arg("center"),
       py::arg("radius"),
@@ -266,7 +261,7 @@ void define_imgui(py::module_& m) {
       py::arg("num_segments") = 0)
     .def(
       "add_text",
-      [](ImDrawList* draw_list, const Eigen::Vector2i& pos, unsigned int color, const std::string& text) { draw_list->AddText(ImVec2(pos[0], pos[1]), color, text.c_str()); },
+      [](LegacyImDrawList& draw_list, const Eigen::Vector2i& pos, unsigned int color, const std::string& text) { draw_list.ptr->AddText(ImVec2(pos[0], pos[1]), color, text.c_str()); },
       py::arg("pos"),
       py::arg("color"),
       py::arg("text"))
@@ -274,8 +269,8 @@ void define_imgui(py::module_& m) {
     ;
 
   // functions
-  imgui_.def("get_io", [] { return ImGui::GetIO(); });
-  imgui_.def("get_style", [] { return ImGui::GetStyle(); });
+  imgui_.def("get_io", [] { return LegacyImGuiIO(ImGui::GetIO()); });
+  imgui_.def("get_style", [] { return LegacyImGuiStyle(ImGui::GetStyle()); });
 
   // Demo, Debug, Information
   imgui_.def("show_demo_window", [] { ImGui::ShowDemoWindow(); });
@@ -315,7 +310,7 @@ void define_imgui(py::module_& m) {
   imgui_.def("is_window_collapsed", &ImGui::IsWindowCollapsed);
   imgui_.def("is_window_focused", &ImGui::IsWindowFocused, py::arg("flags") = 0);
   imgui_.def("is_window_hovered", &ImGui::IsWindowHovered, py::arg("flags") = 0);
-  imgui_.def("get_window_draw_list", &ImGui::GetWindowDrawList, py::return_value_policy::reference);
+  imgui_.def("get_window_draw_list", [] { return LegacyImDrawList{ImGui::GetWindowDrawList()}; });
   imgui_.def("get_window_pos", [] {
     ImVec2 pos = ImGui::GetWindowPos();
     return Eigen::Vector2i(static_cast<int>(pos.x), static_cast<int>(pos.y));
@@ -1184,8 +1179,8 @@ void define_imgui(py::module_& m) {
   imgui_.def("set_item_allow_overlap", &ImGui::SetItemAllowOverlap);
 
   // Background/Foreground Draw Lists (return raw pointers)
-  imgui_.def("get_background_draw_list", [] { return ImGui::GetBackgroundDrawList(); }, py::return_value_policy::reference);
-  imgui_.def("get_foreground_draw_list", [] { return ImGui::GetForegroundDrawList(); }, py::return_value_policy::reference);
+  imgui_.def("get_background_draw_list", [] { return LegacyImDrawList{ImGui::GetBackgroundDrawList()}; });
+  imgui_.def("get_foreground_draw_list", [] { return LegacyImDrawList{ImGui::GetForegroundDrawList()}; });
 
   // Miscellaneous Utilities
   imgui_.def(
@@ -1279,10 +1274,4 @@ void define_imgui(py::module_& m) {
   // Clipboard Utilities
   imgui_.def("get_clipboard_text", [] { return std::string(ImGui::GetClipboardText()); });
   imgui_.def("set_clipboard_text", [](const std::string& text) { ImGui::SetClipboardText(text.c_str()); }, py::arg("text"));
-
-  //
-  imgui_.def("get_window_draw_list", [] {
-    auto draw_list = ImGui::GetWindowDrawList();
-    return std::shared_ptr<ImDrawList>(draw_list, [](ImDrawList* ptr) {});
-  });
 }

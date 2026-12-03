@@ -250,6 +250,8 @@ if(BUILD_PYTHON_BINDINGS)
     src/python/guik.cpp
     src/python/pfd.cpp
     src/python/imgui.cpp
+    src/python/imgui_gen/pybind_imgui_gen.cpp
+    thirdparty/imgui/misc/cpp/imgui_stdlib.cpp
   )
   target_link_libraries(_pyridescence PRIVATE
     iridescence
