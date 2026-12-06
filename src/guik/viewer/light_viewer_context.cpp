@@ -157,7 +157,7 @@ void LightViewerContext::draw_ui() {
   ImVec2 sub_window_pos = ImGui::GetWindowPos();
 
   if (ImGui::IsWindowFocused() && !ImGuizmo::IsUsing()) {
-    canvas->mouse_control();
+    canvas->mouse_control(true);
   }
 
   ImGui::Image(reinterpret_cast<void*>(canvas->frame_buffer->color().id()), ImVec2(canvas->size[0], canvas->size[1]), ImVec2(0, 1), ImVec2(1, 0));

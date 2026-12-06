@@ -477,8 +477,10 @@ void GLCanvas::render_to_screen(int color_buffer_id) {
  * @brief
  *
  */
-void GLCanvas::mouse_control() {
+void GLCanvas::mouse_control(bool ignore_imgui_capture) {
   const ImGuiIO& io = ImGui::GetIO();
+  // Canvases shown inside an ImGui window (e.g., sub viewers) are always "captured" by ImGui and must ignore the flag
+  const bool captured = !ignore_imgui_capture && io.WantCaptureMouse;
   const double dt = 60.0 * io.DeltaTime;
   auto mouse_pos = ImGui::GetMousePos();
   auto drag_delta = ImGui::GetMouseDragDelta();
@@ -492,12 +494,12 @@ void GLCanvas::mouse_control() {
       mouse_button_down[i] = down;
     }
 
-    if (!io.WantCaptureMouse && down && ImGui::IsMouseDragging(i)) {
+    if (!captured && down && ImGui::IsMouseDragging(i)) {
       camera_control->drag(p, i);
     }
   }
 
-  if (!io.WantCaptureMouse) {
+  if (!captured) {
     if (io.KeyCtrl) {
       const double speed_factor = io.KeysDown[GLFW_KEY_LEFT_SHIFT] || io.KeysDown[GLFW_KEY_RIGHT_SHIFT] ? 4.0 : 1.0;
       const double speed = keyboard_control_speed * speed_factor;

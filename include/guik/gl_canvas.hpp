@@ -52,7 +52,7 @@ public:
   const glk::Texture& info_buffer() const;
   const glk::Texture& dynamic_flag_buffer() const;
 
-  void mouse_control();
+  void mouse_control(bool ignore_imgui_capture = false);
 
   void bind();
   void unbind();
