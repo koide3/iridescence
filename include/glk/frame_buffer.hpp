@@ -27,6 +27,9 @@ public:
   Eigen::Vector2i size() const;
   void set_size(const Eigen::Vector2i& size);
 
+  /// @brief Whether the frame buffer has a depth buffer (depth() must not be called otherwise).
+  bool has_depth() const { return depth_buffer != nullptr; }
+
   const Texture& color() const;
   const Texture& color(int i) const;
   const Texture& depth() const;

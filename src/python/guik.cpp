@@ -22,11 +22,14 @@
 #include <guik/camera/topdown_camera_control.hpp>
 #include <guik/camera/fps_camera_control.hpp>
 #include <guik/camera/sensor_view_camera_control.hpp>
+#include <guik/camera/static_camera_control.hpp>
 #include <guik/camera/basic_projection_control.hpp>
+#include <guik/camera/static_projection_control.hpp>
 #include <guik/viewer/light_viewer.hpp>
 #include <guik/viewer/async_light_viewer.hpp>
 
 #include "py_drawable.hpp"
+#include "py_screen_effect.hpp"
 
 namespace py = pybind11;
 
@@ -207,6 +210,21 @@ Args:
     name: Parameter name (uniform variable name in the shader).
     value: Parameter value.
 )doc")
+    .def(
+      "set_info_values",
+      py::overload_cast<int, int, int, int>(&guik::ShaderSetting::set_info_values),
+      py::arg("i1"),
+      py::arg("i2"),
+      py::arg("i3"),
+      py::arg("i4"),
+      py::return_value_policy::reference_internal,
+      "Set the values written to the info buffer for picking (read with pick_info()). Requires enable_info_buffer(). The background and drawables without info values are [-1, -1, -1, -1]: keep at least one component that never becomes -1 (e.g., the last one).")
+    .def(
+      "set_info_values",
+      py::overload_cast<const Eigen::Vector4i&>(&guik::ShaderSetting::set_info_values),
+      py::arg("info"),
+      py::return_value_policy::reference_internal,
+      "Set the values written to the info buffer for picking (read with pick_info()). Requires enable_info_buffer(). The background and drawables without info values are [-1, -1, -1, -1]: keep at least one component that never becomes -1 (e.g., the last one).")
     .def("static_object", &guik::ShaderSetting::static_object, py::return_value_policy::reference_internal, "Set static object flag.")
     .def("dynamic_object", &guik::ShaderSetting::dynamic_object, py::return_value_policy::reference_internal, "Set dynamic object flag.")
     .def("material_color", &guik::ShaderSetting::material_color, "Get material color (for FLAT_COLOR).")
@@ -541,8 +559,113 @@ The camera always looks at the sensor position, with user-controlled azimuth/ele
       py::arg("enabled"),
       "Enable or disable z-axis alignment. When enabled (default), the camera up direction is locked to the world z-axis.");
 
-  py::class_<guik::ProjectionControl, std::shared_ptr<guik::ProjectionControl>>(guik_, "ProjectionControl");
+  py::class_<guik::StaticCameraControl, guik::CameraControl, std::shared_ptr<guik::StaticCameraControl>>(
+    guik_,
+    "StaticCameraControl",
+    R"doc(Camera control without user interaction. The view is not changed by mouse or keyboard input,
+but can be set programmatically with update_view() (e.g., every frame to follow an external camera).
+
+Usage:
+    camera = guik.StaticCameraControl(T_world_camera)
+    viewer.set_camera_control(camera)
+    ...
+    camera.update_view(new_T_world_camera)
+)doc")
+    .def(py::init<>(), "Create a camera at the origin (identity view matrix) with depth range (1e-3, 1e3).")
+    .def(
+      py::init([](const Eigen::Matrix4f& T_world_camera, const Eigen::Vector2f& depth) {
+        return std::make_shared<guik::StaticCameraControl>(Eigen::Isometry3f(T_world_camera), depth);
+      }),
+      py::arg("T_world_camera"),
+      py::arg("depth") = Eigen::Vector2f(1e-3f, 1e3f),
+      R"doc(Create a camera from a camera pose.
+
+Args:
+    T_world_camera: Camera pose (4x4 matrix) in the world frame. Camera axes: X = right, Y = down, Z = forward (OpenCV convention).
+    depth: Depth range (near, far).
+)doc")
+    .def(
+      py::init<const Eigen::Vector3f&, const Eigen::Vector3f&, const Eigen::Vector3f&, const Eigen::Vector2f&>(),
+      py::arg("eye"),
+      py::arg("center"),
+      py::arg("up"),
+      py::arg("depth") = Eigen::Vector2f(1e-3f, 1e3f),
+      R"doc(Create a camera looking at a point.
+
+Args:
+    eye: Camera position.
+    center: Point to look at.
+    up: Up direction.
+    depth: Depth range (near, far).
+)doc")
+    .def(
+      "update_view",
+      [](guik::StaticCameraControl& control, const Eigen::Matrix4f& T_world_camera, const Eigen::Vector2f& depth) {
+        control.update_view(Eigen::Isometry3f(T_world_camera), depth);
+      },
+      py::arg("T_world_camera"),
+      py::arg("depth") = Eigen::Vector2f(1e-3f, 1e3f),
+      R"doc(Set the camera pose and depth range.
+
+Args:
+    T_world_camera: Camera pose (4x4 matrix) in the world frame. Camera axes: X = right, Y = down, Z = forward (OpenCV convention).
+    depth: Depth range (near, far). Note that the depth range is reset to the default value if omitted.
+)doc")
+    .def(
+      "update_view",
+      py::overload_cast<const Eigen::Vector3f&, const Eigen::Vector3f&, const Eigen::Vector3f&, const Eigen::Vector2f&>(&guik::StaticCameraControl::update_view),
+      py::arg("eye"),
+      py::arg("center"),
+      py::arg("up"),
+      py::arg("depth") = Eigen::Vector2f(1e-3f, 1e3f),
+      R"doc(Set the camera to look at a point.
+
+Args:
+    eye: Camera position.
+    center: Point to look at.
+    up: Up direction.
+    depth: Depth range (near, far). Note that the depth range is reset to the default value if omitted.
+)doc")
+    .def("depth_range", &guik::StaticCameraControl::depth_range, "Get the depth range (near, far).");
+
+  py::class_<guik::ProjectionControl, std::shared_ptr<guik::ProjectionControl>>(guik_, "ProjectionControl", "Base class for projection control.")
+    .def("set_depth_range", &guik::ProjectionControl::set_depth_range, py::arg("range"), "Set the near and far clipping distances.")
+    .def("projection_matrix", &guik::ProjectionControl::projection_matrix, "Get the 4x4 projection matrix.");
   py::class_<guik::BasicProjectionControl, guik::ProjectionControl, std::shared_ptr<guik::BasicProjectionControl>>(guik_, "BasicProjectionControl");
+  py::class_<guik::StaticProjectionControl, guik::ProjectionControl, std::shared_ptr<guik::StaticProjectionControl>>(
+    guik_,
+    "StaticProjectionControl",
+    R"doc(Perspective projection defined by a pinhole camera intrinsic matrix (OpenCV convention).
+The camera image (image_size) is mapped to the whole canvas regardless of the canvas size, so that rendered objects
+stay aligned with a camera image drawn as the background (set_bg_texture()). Combined with StaticCameraControl,
+this enables AR-like visualization:
+
+    viewer.set_camera_control(guik.StaticCameraControl(T_world_camera))
+    viewer.set_projection_control(guik.StaticProjectionControl(image_size, K))
+    viewer.set_bg_texture(camera_image_texture)
+)doc")
+    .def(
+      py::init<const Eigen::Vector2i&, const Eigen::Matrix3f&, const Eigen::Vector2f&>(),
+      py::arg("image_size"),
+      py::arg("camera_matrix"),
+      py::arg("depth_range") = Eigen::Vector2f(1e-3f, 1e3f),
+      R"doc(Create a projection control from camera intrinsics.
+
+Args:
+    image_size: Size of the camera image (width, height) that camera_matrix is defined for.
+    camera_matrix: Camera intrinsic matrix [[fx, s, cx], [0, fy, cy], [0, 0, 1]] (OpenCV convention: pixel centers are at integer coordinates).
+    depth_range: Near and far clipping distances. Note that the viewer overwrites it with the depth range of the camera control
+                 (e.g., StaticCameraControl) while the mouse is on the canvas.
+)doc")
+    .def(
+      "set_camera_matrix",
+      &guik::StaticProjectionControl::set_camera_matrix,
+      py::arg("image_size"),
+      py::arg("camera_matrix"),
+      "Set the camera intrinsic matrix and the image size it is defined for.")
+    .def("image_size", &guik::StaticProjectionControl::image_size, "Image size that the camera matrix is defined for.")
+    .def("camera_matrix", &guik::StaticProjectionControl::camera_matrix, "Camera intrinsic matrix.")
+    .def("depth_range", &guik::StaticProjectionControl::depth_range, "Near and far clipping distances.");
 
   // guik::HoveredDrawings
   py::class_<guik::HoveredDrawings, std::shared_ptr<guik::HoveredDrawings>>(guik_, "HoveredDrawings")  //
@@ -759,8 +882,15 @@ Args:
     .def("enable_xy_grid", &guik::LightViewerContext::enable_xy_grid, "Enable XY grid drawing.")
     .def("set_draw_xy_grid", &guik::LightViewerContext::set_draw_xy_grid, py::arg("draw_xy_grid"), "Set enable/disable XY grid drawing.")
     .def("set_colormap", &guik::LightViewerContext::set_colormap, py::arg("colormap"), "Set colormap used for RAINBOW and VERTEX_COLORMAP modes.")
-    .def("set_screen_effect", &guik::LightViewerContext::set_screen_effect, py::arg("effect"), "Set screen effect.")
-    .def("get_screen_effect", &guik::LightViewerContext::get_screen_effect, "Get screen effect.")
+    .def(
+      "set_screen_effect",
+      [](guik::LightViewerContext& context, const std::shared_ptr<glk::ScreenEffect>& effect) {
+        // The effect may be released in the rendering thread without the GIL (e.g., when another effect is selected in the viewer menu)
+        context.set_screen_effect(make_gil_safe_screen_effect(effect));
+      },
+      py::arg("effect"),
+      "Set screen effect. Python-derived glk.ScreenEffect is also accepted. None disables the screen effect.")
+    .def("get_screen_effect", &guik::LightViewerContext::get_screen_effect, "Get screen effect. None if no screen effect is set.")
     .def("set_bg_texture", &guik::LightViewerContext::set_bg_texture, py::arg("bg_texture"), "Set background texture.")
 
     .def("enable_normal_buffer", &guik::LightViewerContext::enable_normal_buffer, "Enable normal buffer.")

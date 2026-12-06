@@ -231,9 +231,17 @@ void LightViewerContext::draw_gl() {
     glk::Primitives::instance()->primitive(glk::Primitives::GRID).draw(*canvas->shader);
   }
 
+  // ShaderSetting::set() only sets the parameters it has, so info_values set by a drawable would remain
+  // for the following drawables without info values. Reset it for each drawable when the info buffer is enabled.
+  const bool info_enabled = canvas->info_buffer_enabled();
+  const Eigen::Vector4i no_info(-1, -1, -1, -1);
+
   bool transparent_exists = false;
   for (const auto& drawable : active_drawables) {
     if (!drawable.first->transparent) {
+      if (info_enabled) {
+        canvas->shader->set_uniform("info_values", no_info);
+      }
       drawable.first->set(*canvas->shader);
       drawable.second->draw(*canvas->shader);
     } else {
@@ -255,6 +263,9 @@ void LightViewerContext::draw_gl() {
 
     for (const auto& drawable : active_drawables) {
       if (drawable.first->transparent) {
+        if (info_enabled) {
+          canvas->shader->set_uniform("info_values", no_info);
+        }
         drawable.first->set(*canvas->shader);
         drawable.second->draw(*canvas->shader);
       }

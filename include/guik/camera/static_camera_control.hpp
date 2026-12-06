@@ -7,6 +7,8 @@
 
 namespace guik {
 
+/// @brief Static camera control that does not allow any user interaction.
+///        The camera pose and depth range are fixed.
 class StaticCameraControl : public CameraControl {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -15,6 +17,9 @@ public:
   StaticCameraControl(const Eigen::Isometry3f& T_world_camera, const Eigen::Vector2f& depth = Eigen::Vector2f(1e-3, 1e3));
   StaticCameraControl(const Eigen::Vector3f& eye, const Eigen::Vector3f& center, const Eigen::Vector3f& up, const Eigen::Vector2f& depth = Eigen::Vector2f(1e-3, 1e3));
   virtual ~StaticCameraControl() override;
+
+  void update_view(const Eigen::Isometry3f& T_world_camera, const Eigen::Vector2f& depth = Eigen::Vector2f(1e-3, 1e3));
+  void update_view(const Eigen::Vector3f& eye, const Eigen::Vector3f& center, const Eigen::Vector3f& up, const Eigen::Vector2f& depth = Eigen::Vector2f(1e-3, 1e3));
 
   virtual Eigen::Vector2f depth_range() const override;
   virtual Eigen::Matrix4f view_matrix() const override;

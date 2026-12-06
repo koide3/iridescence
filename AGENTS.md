@@ -154,6 +154,7 @@ Point size: `viewer->set_point_shape(size, metric, circle)` sets the default for
 ### Camera
 
 - `use_orbit_camera_control(distance, theta, phi)` (default; Z-up, radians), `use_orbit_camera_control_xz`, `use_topdown_camera_control(distance, theta)`, `use_arcball_camera_control`, `use_fps_camera_control(fovy_deg)`, `use_sensor_view_camera_control(T_sensor_camera)` (chase camera; call `set_sensor_pose(T_world_sensor)` on the returned object every frame).
+- Fully programmatic view (AR overlays on camera images): `viewer->set_camera_control(std::make_shared<guik::StaticCameraControl>(T_world_camera))` (camera axes X right, Y down, Z forward; move it with `update_view(T, depth)`) and `viewer->set_projection_control(std::make_shared<guik::StaticProjectionControl>(image_size, K))` (OpenCV intrinsics; the image is mapped to the whole canvas, matching `set_bg_texture`). See `docs/controls.md`.
 - `viewer->lookat(pt)` moves the camera center; call it every frame behind a "follow" checkbox to track a moving sensor. `reset_center()` returns to the origin.
 - Set `distance` to the scale of the scene. The far plane is 1000 by default: `use_perspective_projection_control(fovy_deg, near, far)`, `use_orthographic_projection_control(width)`.
 - `disable_xy_grid()` hides the ground grid; `set_clear_color(Eigen::Vector4f)` sets the background; `save_camera_settings(path)` / `load_camera_settings(path)` persist the view.
@@ -176,7 +177,7 @@ viewer->update_image("camera", texture, 0.5);              // std::shared_ptr<gl
 ### Picking and capture
 
 - In a UI callback: `if (auto pt = viewer->pick_point(ImGuiMouseButton_Right)) { ... }` yields the 3D point under a click (`std::optional<Eigen::Vector3f>`). Lower level: `pick_depth(pixel)` (>= 1.0 is the background) and `unproject(pixel, depth)`; guard manual mouse handling with `if (ImGui::GetIO().WantCaptureMouse) return;`.
-- To identify the clicked object, call `viewer->enable_info_buffer()`, tag settings with `.add("info_values", Eigen::Vector4i(id, 0, 0, 0))`, and read `viewer->pick_info(pixel)` (all `-1` on the background). See `src/example/04_light_viewer_picking.cpp`.
+- To identify the clicked object, call `viewer->enable_info_buffer()`, tag settings with `.set_info_values(id, 0, 0, 0)`, and read `viewer->pick_info(pixel)` (all `-1` on the background and on drawables without info values, so keep one component that is never `-1`). See `src/example/04_light_viewer_picking.cpp`.
 - `save_color_buffer("shot.png")`, `read_color_buffer()` (RGBA bytes, top row first), and `read_depth_buffer()` return the frame of the last `spin_once()`, so spin after the last update and before reading.
 - Offscreen rendering: `guik::viewer(Eigen::Vector2i(1280, 720), true)` creates a hidden window; then loop over update, `spin_once()`, read. It still needs an OpenGL context, i.e. a display (`xvfb-run` on headless machines).
 
@@ -186,7 +187,7 @@ viewer->update_image("camera", texture, 0.5);              // std::shared_ptr<gl
 - Do not spin once per processed item when processing is faster than the display; spin when 1/30 to 1/60 s has passed since the last frame.
 - Each `update_points` uploads a buffer. Re-upload large, slowly changing clouds (accumulated maps) every N frames or a few times per second; update small things (current scan, pose, trajectory) every frame. When only the pose or color changes, mutate the setting from `find_drawable` and keep the buffer.
 - For scenes with many millions of points: `viewer->enable_partial_rendering()` redraws only drawables marked `.dynamic_object()` on top of a cached static frame (`src/example/ext_light_viewer_partial_rendering.cpp`); `glk::IndexedPointCloudBuffer` or downsampling reduce what is drawn.
-- Screen-space effects: `viewer->set_screen_effect(std::make_shared<glk::ScreenSpaceAmbientOcclusion>())` adds depth cues to dense clouds; `glk::ScreenSpaceLighting` additionally needs `viewer->enable_normal_buffer()` and per-point normals (`src/example/ext_light_viewer_effects.cpp`).
+- Screen-space effects: `viewer->set_screen_effect(std::make_shared<glk::ScreenSpaceAmbientOcclusion>())` adds depth cues to dense clouds; `glk::ScreenSpaceLighting` additionally needs `viewer->enable_normal_buffer()` and per-point normals (`src/example/ext_light_viewer_effects.cpp`). Custom post-processing: subclass `glk::ScreenEffect` and draw a full-screen quad with `renderer.draw_plain(shader)` into `frame_buffer` (also possible in Python, `src/example/py_custom_screen_effect.py`).
 
 ## Python (pyridescence)
 

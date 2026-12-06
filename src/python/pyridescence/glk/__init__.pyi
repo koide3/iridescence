@@ -7,7 +7,7 @@ import numpy.typing
 import pyridescence.guik
 import typing
 from . import primitives
-__all__: list[str] = ['AUTUMN', 'BLUE_RED', 'CHAR', 'CIVIDIS', 'COLORMAP', 'COOL_WARM', 'CURL', 'DOUBLE', 'DelayedConstructor', 'Drawable', 'DrawableContainer', 'ElevationMap', 'ElevationMapBuilder', 'FLOAT', 'GLSLShader', 'GREAN_YELLOW', 'GridMap', 'HELIX', 'INT', 'IndexedPointCloudBuffer', 'JET', 'Lines', 'Mesh', 'MeshRenderingOptions', 'NaiveScreenSpaceAmbientOcclusion', 'OCEAN', 'PASTEL', 'PHASE', 'PLYData', 'PLYGenericPropertyBuffer', 'PLYPropertyType', 'PUBUGN', 'PointCloudBuffer', 'PointNormalsBuffer', 'SHORT', 'SPRING', 'SUMMER', 'ScreenEffect', 'ScreenSpaceAmbientOcclusion', 'ScreenSpaceLighting', 'TURBID', 'TURBO', 'Texture', 'ThinLines', 'UCHAR', 'UINT', 'USHORT', 'VEGETATION', 'VoxelMap', 'VoxelMapOptions', 'WINTER', 'colormap', 'colormap_categorical', 'colormap_categoricalf', 'colormapf', 'create_pointcloud_buffer', 'create_texture', 'create_texture_f', 'get_data_path', 'load_ply', 'primitives', 'save_ply', 'set_data_path']
+__all__: list[str] = ['AUTUMN', 'BLUE_RED', 'CHAR', 'CIVIDIS', 'COLORMAP', 'COOL_WARM', 'CURL', 'DOUBLE', 'DelayedConstructor', 'Drawable', 'DrawableContainer', 'ElevationMap', 'ElevationMapBuilder', 'FLOAT', 'FrameBuffer', 'GLSLShader', 'GREAN_YELLOW', 'GridMap', 'HELIX', 'INT', 'IndexedPointCloudBuffer', 'JET', 'Lines', 'Mesh', 'MeshRenderingOptions', 'NaiveScreenSpaceAmbientOcclusion', 'OCEAN', 'PASTEL', 'PHASE', 'PLYData', 'PLYGenericPropertyBuffer', 'PLYPropertyType', 'PUBUGN', 'PlainRendering', 'PointCloudBuffer', 'PointNormalsBuffer', 'SHORT', 'SPRING', 'SUMMER', 'ScreenEffect', 'ScreenSpaceAmbientOcclusion', 'ScreenSpaceAttributeEstimation', 'ScreenSpaceLighting', 'TURBID', 'TURBO', 'Texture', 'TextureRenderer', 'TextureRendererInput', 'ThinLines', 'UCHAR', 'UINT', 'USHORT', 'VEGETATION', 'VoxelMap', 'VoxelMapOptions', 'WINTER', 'colormap', 'colormap_categorical', 'colormap_categoricalf', 'colormapf', 'create_pointcloud_buffer', 'create_texture', 'create_texture_f', 'get_data_path', 'load_ply', 'primitives', 'save_ply', 'set_data_path']
 class COLORMAP:
     """
     Members:
@@ -845,20 +845,317 @@ class Texture:
         """
         Unbind GL_TEXTURE_2D of the specified texture unit (e.g., gl.TEXTURE0 + 1). The active texture unit is set to gl.TEXTURE0 afterwards.
         """
+class FrameBuffer:
+    """
+    OpenGL frame buffer object with color and depth texture attachments.
+    All methods must be called in the thread that owns the OpenGL context.
+    """
+    def __init__(self, size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"], num_color_buffers: typing.SupportsInt | typing.SupportsIndex = 1, use_depth: bool = True) -> None:
+        """
+        Create a frame buffer.
+        
+        Args:
+            size: Frame buffer size (width, height).
+            num_color_buffers: Number of RGBA8 color buffers (attached to layouts 0, 1, ...). At most 5.
+            use_depth: If True, a depth buffer (GL_DEPTH_COMPONENT32F) is attached.
+        """
+    def add_color_buffer(self, layout: typing.SupportsInt | typing.SupportsIndex, internal_format: typing.SupportsInt | typing.SupportsIndex, format: typing.SupportsInt | typing.SupportsIndex, type: typing.SupportsInt | typing.SupportsIndex) -> Texture:
+        """
+        Add a color buffer.
+        
+        Args:
+            layout: Output layout location in the fragment shader (attached to gl.COLOR_ATTACHMENT0 + layout).
+            internal_format: Internal format of the texture (e.g., gl.RGBA32F).
+            format: Format of the texture (e.g., gl.RGBA).
+            type: Data type of the texture (e.g., gl.FLOAT).
+        
+        Returns:
+            Added color buffer texture.
+        """
+    def add_depth_buffer(self, internal_format: typing.SupportsInt | typing.SupportsIndex = 36012, format: typing.SupportsInt | typing.SupportsIndex = 6402, type: typing.SupportsInt | typing.SupportsIndex = 5126) -> Texture:
+        """
+        Add (or replace) the depth buffer. Returns the depth buffer texture.
+        """
+    def bind(self) -> None:
+        """
+        Bind the frame buffer and set the viewport to its size.
+        """
+    def color(self, i: typing.SupportsInt | typing.SupportsIndex = 0) -> Texture:
+        """
+        The i-th color buffer texture. Raises IndexError if out of range.
+        """
+    def depth(self) -> Texture:
+        """
+        Depth buffer texture. Raises RuntimeError if the frame buffer has no depth buffer.
+        """
+    def has_depth(self) -> bool:
+        """
+        Whether the frame buffer has a depth buffer.
+        """
+    def num_color_buffers(self) -> int:
+        """
+        Number of color buffers.
+        """
+    def set_size(self, size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"]) -> None:
+        """
+        Resize the frame buffer. All the attached textures are re-created and their contents are discarded.
+        """
+    def size(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[2, 1]"]:
+        """
+        Frame buffer size (width, height).
+        """
+    def unbind(self) -> None:
+        """
+        Bind the default frame buffer (0), not the previously bound one, and restore the viewport saved by bind().
+        """
+class TextureRendererInput:
+    """
+    Named parameters passed from the viewer to ScreenEffect.draw().
+    Stores 4x4 float matrices and unsigned integers (e.g., texture IDs) by name.
+    The viewer sets "view_matrix", "projection_matrix" (4x4 matrices), and
+    "normal_texture" (texture ID) when the normal buffer is enabled.
+    Matrices and integers are stored separately: the same name can hold both.
+    """
+    def __init__(self) -> None:
+        ...
+    def get_matrix(self, name: str) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[4, 4]"] | None:
+        """
+        Get a 4x4 matrix parameter. Returns None if no matrix parameter has the given name.
+        """
+    def get_uint(self, name: str) -> int | None:
+        """
+        Get an unsigned integer parameter. Returns None if no integer parameter has the given name.
+        """
+    @typing.overload
+    def set(self, name: str, value: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 4]"]) -> None:
+        """
+        Set (or overwrite) a 4x4 matrix parameter.
+        """
+    @typing.overload
+    def set(self, name: str, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+        """
+        Set (or overwrite) an unsigned integer parameter.
+        """
+class TextureRenderer:
+    """
+    Draws a full-screen quad into the currently bound frame buffer.
+    Used to copy textures and to run screen-space effect shaders.
+    Must be created and used in the thread that owns the OpenGL context.
+    """
+    def __init__(self) -> None:
+        ...
+    def draw(self, color_texture: Texture) -> None:
+        """
+        Draw the color texture into the currently bound frame buffer without any processing (uses PlainRendering).
+        """
+    def draw_plain(self, shader: GLSLShader) -> None:
+        """
+        Draw a full-screen quad with the given shader.
+        This method does not call shader.use(): the caller must use the shader and bind its textures and uniforms beforehand.
+        The shader must have a "vec3 vert_position" input (NDC coordinates in [-1, 1]).
+        """
 class ScreenEffect:
-    pass
+    """
+    Base class of screen-space post-processing effects.
+    An effect reads the color and depth textures of the rendered scene and writes the result to a frame buffer.
+    Set it to the viewer with viewer.set_screen_effect(effect).
+    
+    Screen effects can be implemented in Python by overriding draw() (and optionally set_size()):
+    
+        class Grayscale(glk.ScreenEffect):
+          def __init__(self):
+            super().__init__()  # Mandatory
+            self.shader = glk.GLSLShader()  # vertex shader with "in vec3 vert_position;" + fragment shader
+            ...
+    
+          def draw(self, renderer, color_texture, depth_texture, input, frame_buffer):
+            if frame_buffer is not None:
+              frame_buffer.bind()
+            self.shader.use()
+            color_texture.bind(gl.TEXTURE0)
+            renderer.draw_plain(self.shader)
+            color_texture.unbind(gl.TEXTURE0)
+            self.shader.unuse()
+            if frame_buffer is not None:
+              frame_buffer.unbind()
+    
+    draw() is called every frame in the rendering thread. The arguments other than input are owned by the viewer
+    and must not be kept after draw() returns. See examples/py_custom_screen_effect.py.
+    """
+    def __init__(self) -> None:
+        ...
+    def draw(self, renderer: TextureRenderer, color_texture: Texture, depth_texture: Texture, input: TextureRendererInput | None = None, frame_buffer: FrameBuffer | None = None) -> None:
+        """
+        Draw the screen effect.
+        
+        Args:
+            renderer: Texture renderer used to draw full-screen quads.
+            color_texture: Color texture of the rendered scene.
+            depth_texture: Depth texture of the rendered scene.
+            input: Additional inputs (e.g., "view_matrix" and "projection_matrix"). None is treated as an empty input.
+            frame_buffer: Frame buffer to write the result to. If None, the result is written to the currently bound frame buffer.
+        """
+    def set_size(self, size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"]) -> None:
+        """
+        Set the size (canvas size in pixels). Called when the effect is set to the viewer and whenever the canvas size changes.
+        """
+class PlainRendering(ScreenEffect):
+    """
+    Screen effect that copies the color texture without any processing.
+    """
+    def __init__(self) -> None:
+        ...
+    @typing.overload
+    def draw(self, renderer: TextureRenderer, color_texture: Texture, depth_texture: Texture, input: TextureRendererInput | None = None, frame_buffer: FrameBuffer | None = None) -> None:
+        """
+        Draw the screen effect.
+        
+        Args:
+            renderer: Texture renderer used to draw full-screen quads.
+            color_texture: Color texture of the rendered scene.
+            depth_texture: Depth texture of the rendered scene.
+            input: Additional inputs (e.g., "view_matrix" and "projection_matrix"). None is treated as an empty input.
+            frame_buffer: Frame buffer to write the result to. If None, the result is written to the currently bound frame buffer.
+        """
+    @typing.overload
+    def draw(self, renderer: TextureRenderer, color_texture: Texture) -> None:
+        """
+        Draw the color texture into the currently bound frame buffer.
+        """
 class NaiveScreenSpaceAmbientOcclusion(ScreenEffect):
+    """
+    Naive screen-space ambient occlusion (SSAO) effect.
+    """
     def __init__(self) -> None:
         ...
 class ScreenSpaceAmbientOcclusion(ScreenEffect):
-    def __init__(self) -> None:
-        ...
+    """
+    Screen-space ambient occlusion (SSAO) effect with normal estimation and bilateral filtering.
+    """
+    def __init__(self, size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"] = ...) -> None:
+        """
+        The size is overwritten by the canvas size when the effect is set to the viewer.
+        """
+class ScreenSpaceAttributeEstimation(ScreenEffect):
+    """
+    Screen-space estimation of positions, normals, and ambient occlusion from the depth buffer.
+    The estimated attributes are available via position(), normal(), and occlusion() after draw().
+    If a buffer type other than NONE is set, the buffer is rendered to the frame buffer for visualization.
+    """
+    class BufferType:
+        """
+        Members:
+        
+          NONE
+        
+          DEPTH
+        
+          POSITION
+        
+          SMOOTHED_POSITION_X
+        
+          SMOOTHED_POSITION
+        
+          NORMAL
+        
+          SSAO
+        
+          SMOOTHED_SSAO_X
+        
+          SMOOTHED_SSAO
+        """
+        DEPTH: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        NONE: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        NORMAL: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        POSITION: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        SMOOTHED_POSITION: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        SMOOTHED_POSITION_X: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        SMOOTHED_SSAO: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        SMOOTHED_SSAO_X: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        SSAO: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+        __members__: typing.ClassVar[dict[str, ScreenSpaceAttributeEstimation.BufferType]]
+        @typing.overload
+        def __eq__(self, other: ScreenSpaceAttributeEstimation.BufferType) -> bool:
+            ...
+        @typing.overload
+        def __eq__(self, other: typing.Any) -> bool:
+            ...
+        def __getstate__(self) -> int:
+            ...
+        def __hash__(self) -> int:
+            ...
+        def __index__(self) -> int:
+            ...
+        def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+            ...
+        def __int__(self) -> int:
+            ...
+        @typing.overload
+        def __ne__(self, other: ScreenSpaceAttributeEstimation.BufferType) -> bool:
+            ...
+        @typing.overload
+        def __ne__(self, other: typing.Any) -> bool:
+            ...
+        def __repr__(self) -> str:
+            ...
+        def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+            ...
+        def __str__(self) -> str:
+            ...
+        @property
+        def name(self) -> str:
+            ...
+        @property
+        def value(self) -> int:
+            ...
+    DEPTH: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    NONE: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    NORMAL: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    POSITION: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    SMOOTHED_POSITION: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    SMOOTHED_POSITION_X: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    SMOOTHED_SSAO: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    SMOOTHED_SSAO_X: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    SSAO: typing.ClassVar[ScreenSpaceAttributeEstimation.BufferType]
+    def __init__(self, size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"] = ..., rendering_type: ScreenSpaceAttributeEstimation.BufferType = ...) -> None:
+        """
+        Create a screen-space attribute estimation effect.
+        
+        Args:
+            size: Buffer size. Overwritten by the canvas size when the effect is set to the viewer.
+            rendering_type: Buffer rendered to the frame buffer. NONE renders nothing.
+        """
+    def normal(self) -> Texture:
+        """
+        Estimated normal texture.
+        """
+    def occlusion(self) -> Texture:
+        """
+        Estimated (smoothed) occlusion texture.
+        """
+    def position(self) -> Texture:
+        """
+        Estimated position texture.
+        """
+    def set_rendering_buffer(self, buffer_type: ScreenSpaceAttributeEstimation.BufferType) -> None:
+        """
+        Set the buffer rendered to the frame buffer.
+        """
+    def set_smooth_normal(self, smooth_normal: bool) -> None:
+        """
+        If True, normals are estimated from smoothed positions.
+        """
 class ScreenSpaceLighting(ScreenEffect):
+    """
+    Screen-space lighting effect. Requires viewer.enable_normal_buffer() and per-vertex normals for best results.
+    """
     class DIFFUSE_MODEL:
         """
         Members:
         
           ZERO
+        
+          ONE
         
           LAMBERT
         
@@ -871,6 +1168,7 @@ class ScreenSpaceLighting(ScreenEffect):
         DISNEY: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
         LAMBERT: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
         NORMALIZED_DISNEY: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
+        ONE: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
         OREN_NAYAR: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
         ZERO: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
         __members__: typing.ClassVar[dict[str, ScreenSpaceLighting.DIFFUSE_MODEL]]
@@ -892,102 +1190,6 @@ class ScreenSpaceLighting(ScreenEffect):
             ...
         @typing.overload
         def __ne__(self, other: ScreenSpaceLighting.DIFFUSE_MODEL) -> bool:
-            ...
-        @typing.overload
-        def __ne__(self, other: typing.Any) -> bool:
-            ...
-        def __repr__(self) -> str:
-            ...
-        def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-            ...
-        def __str__(self) -> str:
-            ...
-        @property
-        def name(self) -> str:
-            ...
-        @property
-        def value(self) -> int:
-            ...
-    class SPECULAR_MODEL:
-        """
-        Members:
-        
-          ZERO
-        
-          PHONG
-        
-          BLINN_PHONG
-        
-          COOK_TORRANCE
-        """
-        BLINN_PHONG: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
-        COOK_TORRANCE: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
-        PHONG: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
-        ZERO: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
-        __members__: typing.ClassVar[dict[str, ScreenSpaceLighting.SPECULAR_MODEL]]
-        @typing.overload
-        def __eq__(self, other: ScreenSpaceLighting.SPECULAR_MODEL) -> bool:
-            ...
-        @typing.overload
-        def __eq__(self, other: typing.Any) -> bool:
-            ...
-        def __getstate__(self) -> int:
-            ...
-        def __hash__(self) -> int:
-            ...
-        def __index__(self) -> int:
-            ...
-        def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-            ...
-        def __int__(self) -> int:
-            ...
-        @typing.overload
-        def __ne__(self, other: ScreenSpaceLighting.SPECULAR_MODEL) -> bool:
-            ...
-        @typing.overload
-        def __ne__(self, other: typing.Any) -> bool:
-            ...
-        def __repr__(self) -> str:
-            ...
-        def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
-            ...
-        def __str__(self) -> str:
-            ...
-        @property
-        def name(self) -> str:
-            ...
-        @property
-        def value(self) -> int:
-            ...
-    class OCCLUSION_MODEL:
-        """
-        Members:
-        
-          ZERO
-        
-          AMBIENT_OCCLUSION
-        """
-        AMBIENT_OCCLUSION: typing.ClassVar[ScreenSpaceLighting.OCCLUSION_MODEL]
-        ZERO: typing.ClassVar[ScreenSpaceLighting.OCCLUSION_MODEL]
-        __members__: typing.ClassVar[dict[str, ScreenSpaceLighting.OCCLUSION_MODEL]]
-        @typing.overload
-        def __eq__(self, other: ScreenSpaceLighting.OCCLUSION_MODEL) -> bool:
-            ...
-        @typing.overload
-        def __eq__(self, other: typing.Any) -> bool:
-            ...
-        def __getstate__(self) -> int:
-            ...
-        def __hash__(self) -> int:
-            ...
-        def __index__(self) -> int:
-            ...
-        def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
-            ...
-        def __int__(self) -> int:
-            ...
-        @typing.overload
-        def __ne__(self, other: ScreenSpaceLighting.OCCLUSION_MODEL) -> bool:
             ...
         @typing.overload
         def __ne__(self, other: typing.Any) -> bool:
@@ -1055,6 +1257,102 @@ class ScreenSpaceLighting(ScreenEffect):
         @property
         def value(self) -> int:
             ...
+    class OCCLUSION_MODEL:
+        """
+        Members:
+        
+          ZERO
+        
+          AMBIENT_OCCLUSION
+        """
+        AMBIENT_OCCLUSION: typing.ClassVar[ScreenSpaceLighting.OCCLUSION_MODEL]
+        ZERO: typing.ClassVar[ScreenSpaceLighting.OCCLUSION_MODEL]
+        __members__: typing.ClassVar[dict[str, ScreenSpaceLighting.OCCLUSION_MODEL]]
+        @typing.overload
+        def __eq__(self, other: ScreenSpaceLighting.OCCLUSION_MODEL) -> bool:
+            ...
+        @typing.overload
+        def __eq__(self, other: typing.Any) -> bool:
+            ...
+        def __getstate__(self) -> int:
+            ...
+        def __hash__(self) -> int:
+            ...
+        def __index__(self) -> int:
+            ...
+        def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+            ...
+        def __int__(self) -> int:
+            ...
+        @typing.overload
+        def __ne__(self, other: ScreenSpaceLighting.OCCLUSION_MODEL) -> bool:
+            ...
+        @typing.overload
+        def __ne__(self, other: typing.Any) -> bool:
+            ...
+        def __repr__(self) -> str:
+            ...
+        def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+            ...
+        def __str__(self) -> str:
+            ...
+        @property
+        def name(self) -> str:
+            ...
+        @property
+        def value(self) -> int:
+            ...
+    class SPECULAR_MODEL:
+        """
+        Members:
+        
+          ZERO
+        
+          PHONG
+        
+          BLINN_PHONG
+        
+          COOK_TORRANCE
+        """
+        BLINN_PHONG: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
+        COOK_TORRANCE: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
+        PHONG: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
+        ZERO: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
+        __members__: typing.ClassVar[dict[str, ScreenSpaceLighting.SPECULAR_MODEL]]
+        @typing.overload
+        def __eq__(self, other: ScreenSpaceLighting.SPECULAR_MODEL) -> bool:
+            ...
+        @typing.overload
+        def __eq__(self, other: typing.Any) -> bool:
+            ...
+        def __getstate__(self) -> int:
+            ...
+        def __hash__(self) -> int:
+            ...
+        def __index__(self) -> int:
+            ...
+        def __init__(self, value: typing.SupportsInt | typing.SupportsIndex) -> None:
+            ...
+        def __int__(self) -> int:
+            ...
+        @typing.overload
+        def __ne__(self, other: ScreenSpaceLighting.SPECULAR_MODEL) -> bool:
+            ...
+        @typing.overload
+        def __ne__(self, other: typing.Any) -> bool:
+            ...
+        def __repr__(self) -> str:
+            ...
+        def __setstate__(self, state: typing.SupportsInt | typing.SupportsIndex) -> None:
+            ...
+        def __str__(self) -> str:
+            ...
+        @property
+        def name(self) -> str:
+            ...
+        @property
+        def value(self) -> int:
+            ...
     AMBIENT_OCCLUSION: typing.ClassVar[ScreenSpaceLighting.OCCLUSION_MODEL]
     BLINN_PHONG: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
     COOK_TORRANCE: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
@@ -1064,30 +1362,94 @@ class ScreenSpaceLighting(ScreenEffect):
     IRIDESCENCE3: typing.ClassVar[ScreenSpaceLighting.IRIDESCENCE_MODEL]
     LAMBERT: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
     NORMALIZED_DISNEY: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
+    ONE: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
     OREN_NAYAR: typing.ClassVar[ScreenSpaceLighting.DIFFUSE_MODEL]
     PHONG: typing.ClassVar[ScreenSpaceLighting.SPECULAR_MODEL]
     ZERO: typing.ClassVar[ScreenSpaceLighting.IRIDESCENCE_MODEL]
-    def __init__(self) -> None:
+    def __init__(self, size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"] = ..., use_splatting: bool = False) -> None:
+        """
+        Create a screen-space lighting effect.
+        
+        Args:
+            size: Buffer size. Overwritten by the canvas size when the effect is set to the viewer.
+            use_splatting: If True, positions and normals are estimated with screen-space splatting instead of the depth buffer.
+        """
+    def get_albedo(self) -> float:
         ...
+    def get_light_attenuation(self, i: typing.SupportsInt | typing.SupportsIndex) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[2, 1]"]:
+        ...
+    def get_light_color(self, i: typing.SupportsInt | typing.SupportsIndex) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[4, 1]"]:
+        ...
+    def get_light_dir(self, i: typing.SupportsInt | typing.SupportsIndex) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[3, 1]"]:
+        ...
+    def get_light_pos(self, i: typing.SupportsInt | typing.SupportsIndex) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[3, 1]"]:
+        ...
+    def get_light_range(self, i: typing.SupportsInt | typing.SupportsIndex) -> float:
+        ...
+    def get_roughness(self) -> float:
+        ...
+    def is_light_directional(self, i: typing.SupportsInt | typing.SupportsIndex) -> bool:
+        ...
+    def normal(self) -> Texture:
+        """
+        Estimated normal texture.
+        """
     def num_lights(self) -> int:
         """
         Number of lights.
+        """
+    def occlusion(self) -> Texture:
+        """
+        Estimated occlusion texture.
+        """
+    def position(self) -> Texture:
+        """
+        Estimated position texture.
         """
     def set_albedo(self, albedo: typing.SupportsFloat | typing.SupportsIndex) -> None:
         ...
     def set_diffuse_model(self, model: ScreenSpaceLighting.DIFFUSE_MODEL) -> None:
         ...
+    def set_directional_light(self, i: typing.SupportsInt | typing.SupportsIndex, direction: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], color: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 1]"]) -> None:
+        """
+        Set a directional light. Lights are added if i >= num_lights().
+        """
     def set_iridescence_model(self, model: ScreenSpaceLighting.IRIDESCENCE_MODEL) -> None:
         ...
+    @typing.overload
     def set_light(self, i: typing.SupportsInt | typing.SupportsIndex, pos: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], color: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 1]"]) -> None:
         """
-        Set a point light.
+        Set a point light. Lights are added if i >= num_lights().
         
         Args:
             i: Light index.
             pos: Light position.
             color: Light color (RGBA).
         """
+    @typing.overload
+    def set_light(self, i: typing.SupportsInt | typing.SupportsIndex, pos: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], color: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 1]"], attenuation: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"], max_range: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        """
+        Set a point light with attenuation. Lights are added if i >= num_lights().
+        
+        Args:
+            i: Light index.
+            pos: Light position.
+            color: Light color (RGBA).
+            attenuation: Attenuation coefficients.
+            max_range: Maximum range of the light.
+        """
+    def set_light_attenuation(self, i: typing.SupportsInt | typing.SupportsIndex, attenuation: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"]) -> None:
+        ...
+    def set_light_color(self, i: typing.SupportsInt | typing.SupportsIndex, color: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 1]"]) -> None:
+        ...
+    def set_light_dir(self, i: typing.SupportsInt | typing.SupportsIndex, dir: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"]) -> None:
+        ...
+    def set_light_directional(self, i: typing.SupportsInt | typing.SupportsIndex, directional: bool) -> None:
+        ...
+    def set_light_pos(self, i: typing.SupportsInt | typing.SupportsIndex, pos: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"]) -> None:
+        ...
+    def set_light_range(self, i: typing.SupportsInt | typing.SupportsIndex, range: typing.SupportsFloat | typing.SupportsIndex) -> None:
+        ...
     def set_occlusion_model(self, model: ScreenSpaceLighting.OCCLUSION_MODEL) -> None:
         ...
     def set_roughness(self, roughness: typing.SupportsFloat | typing.SupportsIndex) -> None:

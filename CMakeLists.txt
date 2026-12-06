@@ -194,6 +194,7 @@ add_library(iridescence
   src/guik/camera/sensor_view_camera_control.cpp
   src/guik/camera/projection_control.cpp
   src/guik/camera/basic_projection_control.cpp
+  src/guik/camera/static_projection_control.cpp
   src/guik/viewer/plot_data.cpp
   src/guik/viewer/shader_setting.cpp
   src/guik/viewer/light_viewer.cpp
