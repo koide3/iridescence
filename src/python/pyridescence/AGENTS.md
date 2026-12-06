@@ -104,6 +104,7 @@ Shorthands on the viewer (and on sub-viewers) cover most needs:
 - Maps: `glk.VoxelMap(int_voxel_coords, resolution, glk.MeshRenderingOptions())` (voxel `c` covers `[c, c + 1] * resolution`), `glk.GridMap(resolution, values, alpha, mode, scale)` (2D textured grid, `values[y, x]`, draw with `guik.TextureColor`), `glk.ElevationMap(glk.ElevationMapBuilder(resolution, (width, height), origin_xy))` (height surface; see `examples/02_light_viewer_maps.py`).
 - `glk.DrawableContainer([drawables])` groups drawables under one name.
 - Subclass `glk.Drawable` and implement `draw(self, shader)` for custom OpenGL rendering (`examples/py_custom_drawable.py`, `py_custom_shader.py`; requires PyOpenGL and `super().__init__()`).
+- Subclass `glk.ScreenEffect` and implement `draw(self, renderer, color_texture, depth_texture, input, frame_buffer)` for custom screen-space post-processing (`examples/py_custom_screen_effect.py`; needs `super().__init__()`, no PyOpenGL). Bind `frame_buffer` if not `None`, `shader.use()`, bind the textures, then `renderer.draw_plain(shader)`; the shader needs an `in vec3 vert_position` input (NDC). `input.get_matrix('view_matrix' / 'projection_matrix')` gives the camera matrices. Do not keep the arguments after `draw()` returns.
 
 Array arguments accept any array-like and are converted to `float32` (`int32` for voxel coordinates). Pass C-contiguous `float32` arrays to avoid a copy on large data. Filter out NaN/inf points yourself.
 
@@ -168,6 +169,7 @@ guik.FlatColor(0.2, 0.9, 0.4, 0.35, T_box)         # T_box = pose @ diag(sx, sy,
 ## Camera
 
 - `use_orbit_camera_control(distance, theta, phi)` (default; Z-up, angles in radians), `use_orbit_camera_control_xz`, `use_topdown_camera_control(distance, theta)`, `use_arcball_camera_control`, `use_fps_camera_control(fovy_deg)`, `use_sensor_view_camera_control(T_sensor_camera)` (chase camera; call `set_sensor_pose(T_world_sensor)` on the returned object every frame).
+- Fully programmatic view (no mouse interaction): `cam = guik.StaticCameraControl(T_world_camera)` (camera axes X right, Y down, Z forward) or `guik.StaticCameraControl(eye, center, up)`, then `viewer.set_camera_control(cam)` and `cam.update_view(...)` whenever the pose changes. Pass `depth=(near, far)` on every `update_view` call if you use a non-default range: it is reset when omitted. For AR overlays add `viewer.set_projection_control(guik.StaticProjectionControl(image_size, K))` (OpenCV intrinsics; the image is mapped to the whole canvas, matching `set_bg_texture`).
 - `viewer.lookat(xyz)` moves the camera center; call it every frame behind a "follow" checkbox to track a moving sensor. `reset_center()` returns to the origin.
 - Set `distance` to the scale of the scene (a few meters for a single scan, tens of meters for a map). The far plane is 1000 by default: `use_perspective_projection_control(fovy_deg, near, far)`, `use_orthographic_projection_control(width)`.
 - `disable_xy_grid()` hides the ground grid; `set_clear_color([r, g, b, a])` sets the background.
@@ -192,7 +194,7 @@ viewer.update_image('range image', glk.create_texture(image_u8), 2.0)
 ## Picking and capture
 
 - In a UI callback: `pt = viewer.pick_point(1)` returns the 3D point under a right click, or `None`. Lower level: `pick_depth(pixel)` (1.0 = background) and `unproject(pixel, depth)`; guard manual mouse handling with `if imgui.get_io().want_capture_mouse: return`.
-- To identify the clicked object, call `viewer.enable_info_buffer()`, tag settings with `.addi('info_values', np.int32([id, 0, 0, 0]))`, and read `viewer.pick_info(pixel)` (`[-1, -1, -1, -1]` on the background). See `examples/04_light_viewer_picking.py`.
+- To identify the clicked object, call `viewer.enable_info_buffer()`, tag settings with `.set_info_values(id, 0, 0, 0)`, and read `viewer.pick_info(pixel)` (`[-1, -1, -1, -1]` on the background and on drawables without info values, so keep one component that is never `-1`). See `examples/04_light_viewer_picking.py`.
 - `viewer.save_color_buffer('shot.png')` saves the last rendered frame; `viewer.color_buffer().read_pixels()` returns it as an (H, W, 4) `uint8` RGBA array and `viewer.depth_buffer().read_pixels(gl.DEPTH_COMPONENT, gl.FLOAT)` as (H, W) `float32`. Rows are **bottom-up**: flip with `[::-1]`. The buffers hold the frame of the last `spin_once()`, so spin after the last update and before reading.
 - Offscreen rendering (videos, tests): `guik.viewer(size=np.array([1280, 720]), background=True)` creates a hidden window; then loop over update, `spin_once()`, read. It still needs an OpenGL context, i.e. a display (use `xvfb-run` on headless machines).
 

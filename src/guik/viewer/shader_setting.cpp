@@ -88,6 +88,14 @@ ShaderSetting& ShaderSetting::set_colormap_range(const Eigen::Vector2f& minmax) 
   return add("cmap_range", minmax);
 }
 
+ShaderSetting& ShaderSetting::set_info_values(int i1, int i2, int i3, int i4) {
+  return add("info_values", Eigen::Vector4i(i1, i2, i3, i4));
+}
+
+ShaderSetting& ShaderSetting::set_info_values(const Eigen::Vector4i& info) {
+  return add("info_values", info);
+}
+
 float ShaderSetting::point_scale() const {
   auto& p = params[1];
   return p.get_value<float>();

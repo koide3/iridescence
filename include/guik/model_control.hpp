@@ -10,6 +10,7 @@
 
 namespace guik {
 
+/// @brief Gizmo-based model control for ImGui
 class ModelControl {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW

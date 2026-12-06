@@ -6,7 +6,7 @@ import numpy
 import numpy.typing
 import pyridescence.glk
 import typing
-__all__: list[str] = ['Application', 'ArcBallCameraControl', 'AsyncLightViewer', 'AsyncLightViewerContext', 'BasicProjectionControl', 'CIRCLE', 'CameraControl', 'FPSCameraControl', 'FlatBlack', 'FlatBlue', 'FlatColor', 'FlatDarkGray', 'FlatGray', 'FlatGreen', 'FlatOrange', 'FlatRed', 'FlatWhite', 'HoveredDrawings', 'LightViewer', 'LightViewerContext', 'METRIC', 'ModelControl', 'OrbitCameraControlXY', 'OrbitCameraControlXZ', 'PointScaleMode', 'PointShapeMode', 'ProjectionControl', 'RECTANGLE', 'Rainbow', 'RecentFiles', 'SCREENSPACE', 'SensorViewCameraControl', 'ShaderSetting', 'TextureColor', 'TopDownCameraControl', 'VertexColor', 'anon', 'async_destroy', 'async_running', 'async_viewer', 'async_wait', 'destroy', 'running', 'viewer']
+__all__: list[str] = ['Application', 'ArcBallCameraControl', 'AsyncLightViewer', 'AsyncLightViewerContext', 'BasicProjectionControl', 'CIRCLE', 'CameraControl', 'FPSCameraControl', 'FlatBlack', 'FlatBlue', 'FlatColor', 'FlatDarkGray', 'FlatGray', 'FlatGreen', 'FlatOrange', 'FlatRed', 'FlatWhite', 'HoveredDrawings', 'LightViewer', 'LightViewerContext', 'METRIC', 'ModelControl', 'OrbitCameraControlXY', 'OrbitCameraControlXZ', 'PointScaleMode', 'PointShapeMode', 'ProjectionControl', 'RECTANGLE', 'Rainbow', 'RecentFiles', 'SCREENSPACE', 'SensorViewCameraControl', 'ShaderSetting', 'StaticCameraControl', 'StaticProjectionControl', 'TextureColor', 'TopDownCameraControl', 'VertexColor', 'anon', 'async_destroy', 'async_running', 'async_viewer', 'async_wait', 'destroy', 'running', 'viewer']
 class PointShapeMode:
     """
     Point shape mode.
@@ -231,6 +231,16 @@ class ShaderSetting:
     def set_color_mode(self, color_mode: typing.SupportsInt | typing.SupportsIndex) -> ShaderSetting:
         """
         Set color mode (0: RAINBOW, 1: FLAT_COLOR, 2: VERTEX_COLOR, 3: TEXTURE_COLOR, 4: VERTEX_COLORMAP).
+        """
+    @typing.overload
+    def set_info_values(self, i1: typing.SupportsInt | typing.SupportsIndex, i2: typing.SupportsInt | typing.SupportsIndex, i3: typing.SupportsInt | typing.SupportsIndex, i4: typing.SupportsInt | typing.SupportsIndex) -> ShaderSetting:
+        """
+        Set the values written to the info buffer for picking (read with pick_info()). Requires enable_info_buffer(). The background and drawables without info values are [-1, -1, -1, -1]: keep at least one component that never becomes -1 (e.g., the last one).
+        """
+    @typing.overload
+    def set_info_values(self, info: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[4, 1]"]) -> ShaderSetting:
+        """
+        Set the values written to the info buffer for picking (read with pick_info()). Requires enable_info_buffer(). The background and drawables without info values are [-1, -1, -1, -1]: keep at least one component that never becomes -1 (e.g., the last one).
         """
     def set_model_matrix(self, model_matrix: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 4]"]) -> ShaderSetting:
         """
@@ -579,10 +589,117 @@ class SensorViewCameraControl(CameraControl):
         """
         Enable or disable z-axis alignment. When enabled (default), the camera up direction is locked to the world z-axis.
         """
+class StaticCameraControl(CameraControl):
+    """
+    Camera control without user interaction. The view is not changed by mouse or keyboard input,
+    but can be set programmatically with update_view() (e.g., every frame to follow an external camera).
+    
+    Usage:
+        camera = guik.StaticCameraControl(T_world_camera)
+        viewer.set_camera_control(camera)
+        ...
+        camera.update_view(new_T_world_camera)
+    """
+    @typing.overload
+    def __init__(self) -> None:
+        """
+        Create a camera at the origin (identity view matrix) with depth range (1e-3, 1e3).
+        """
+    @typing.overload
+    def __init__(self, T_world_camera: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 4]"], depth: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"] = ...) -> None:
+        """
+        Create a camera from a camera pose.
+        
+        Args:
+            T_world_camera: Camera pose (4x4 matrix) in the world frame. Camera axes: X = right, Y = down, Z = forward (OpenCV convention).
+            depth: Depth range (near, far).
+        """
+    @typing.overload
+    def __init__(self, eye: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], center: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], up: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], depth: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"] = ...) -> None:
+        """
+        Create a camera looking at a point.
+        
+        Args:
+            eye: Camera position.
+            center: Point to look at.
+            up: Up direction.
+            depth: Depth range (near, far).
+        """
+    def depth_range(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[2, 1]"]:
+        """
+        Get the depth range (near, far).
+        """
+    @typing.overload
+    def update_view(self, T_world_camera: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[4, 4]"], depth: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"] = ...) -> None:
+        """
+        Set the camera pose and depth range.
+        
+        Args:
+            T_world_camera: Camera pose (4x4 matrix) in the world frame. Camera axes: X = right, Y = down, Z = forward (OpenCV convention).
+            depth: Depth range (near, far). Note that the depth range is reset to the default value if omitted.
+        """
+    @typing.overload
+    def update_view(self, eye: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], center: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], up: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 1]"], depth: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"] = ...) -> None:
+        """
+        Set the camera to look at a point.
+        
+        Args:
+            eye: Camera position.
+            center: Point to look at.
+            up: Up direction.
+            depth: Depth range (near, far). Note that the depth range is reset to the default value if omitted.
+        """
 class ProjectionControl:
-    pass
+    """
+    Base class for projection control.
+    """
+    def projection_matrix(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[4, 4]"]:
+        """
+        Get the 4x4 projection matrix.
+        """
+    def set_depth_range(self, range: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"]) -> None:
+        """
+        Set the near and far clipping distances.
+        """
 class BasicProjectionControl(ProjectionControl):
     pass
+class StaticProjectionControl(ProjectionControl):
+    """
+    Perspective projection defined by a pinhole camera intrinsic matrix (OpenCV convention).
+    The camera image (image_size) is mapped to the whole canvas regardless of the canvas size, so that rendered objects
+    stay aligned with a camera image drawn as the background (set_bg_texture()). Combined with StaticCameraControl,
+    this enables AR-like visualization:
+    
+        viewer.set_camera_control(guik.StaticCameraControl(T_world_camera))
+        viewer.set_projection_control(guik.StaticProjectionControl(image_size, K))
+        viewer.set_bg_texture(camera_image_texture)
+    """
+    def __init__(self, image_size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"], camera_matrix: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 3]"], depth_range: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[2, 1]"] = ...) -> None:
+        """
+        Create a projection control from camera intrinsics.
+        
+        Args:
+            image_size: Size of the camera image (width, height) that camera_matrix is defined for.
+            camera_matrix: Camera intrinsic matrix [[fx, s, cx], [0, fy, cy], [0, 0, 1]] (OpenCV convention: pixel centers are at integer coordinates).
+            depth_range: Near and far clipping distances. Note that the viewer overwrites it with the depth range of the camera control
+                         (e.g., StaticCameraControl) while the mouse is on the canvas.
+        """
+    def camera_matrix(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[3, 3]"]:
+        """
+        Camera intrinsic matrix.
+        """
+    def depth_range(self) -> typing.Annotated[numpy.typing.NDArray[numpy.float32], "[2, 1]"]:
+        """
+        Near and far clipping distances.
+        """
+    def image_size(self) -> typing.Annotated[numpy.typing.NDArray[numpy.int32], "[2, 1]"]:
+        """
+        Image size that the camera matrix is defined for.
+        """
+    def set_camera_matrix(self, image_size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"], camera_matrix: typing.Annotated[numpy.typing.ArrayLike, numpy.float32, "[3, 3]"]) -> None:
+        """
+        Set the camera intrinsic matrix and the image size it is defined for.
+        """
 class HoveredDrawings:
     def __init__(self, context: ... = None) -> None:
         ...
@@ -767,9 +884,9 @@ class LightViewerContext:
         """
         Get projection control (projection matrix control).
         """
-    def get_screen_effect(self) -> pyridescence.glk.ScreenEffect:
+    def get_screen_effect(self) -> pyridescence.glk.ScreenEffect | None:
         """
-        Get screen effect.
+        Get screen effect. None if no screen effect is set.
         """
     def hide(self) -> None:
         """
@@ -913,9 +1030,9 @@ class LightViewerContext:
         """
         Set projection control (projection matrix control).
         """
-    def set_screen_effect(self, effect: pyridescence.glk.ScreenEffect) -> None:
+    def set_screen_effect(self, effect: pyridescence.glk.ScreenEffect | None) -> None:
         """
-        Set screen effect.
+        Set screen effect. Python-derived glk.ScreenEffect is also accepted. None disables the screen effect.
         """
     def set_size(self, size: typing.Annotated[numpy.typing.ArrayLike, numpy.int32, "[2, 1]"]) -> None:
         """

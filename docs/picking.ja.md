@@ -43,9 +43,9 @@ viewer->enable_info_buffer();
 
 // info_values == {1, 0, 0, 0} と {2, 0, 0, 0} を持つ緑と青の立方体を描画
 viewer->update_drawable("cube1", glk::Primitives::cube(),
-  guik::FlatGreen().add("info_values", Eigen::Vector4i(1, 0, 0, 0)));
+  guik::FlatGreen().set_info_values(1, 0, 0, 0));
 viewer->update_drawable("cube2", glk::Primitives::cube(),
-  guik::FlatBlue().add("info_values", Eigen::Vector4i(2, 0, 0, 0)).translate({2.0, 0.0, 0.0}));
+  guik::FlatBlue().set_info_values(2, 0, 0, 0).translate({2.0, 0.0, 0.0}));
 
 viewer->register_ui_callback("ui", [&] {
   auto& io = ImGui::GetIO();

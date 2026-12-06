@@ -5,6 +5,11 @@
 
 namespace guik {
 
+/// @brief Orbit camera control (Up vector is locked to -Y axis)
+///        Left button: rotate (pan/tilt)
+///        Middle or Right button: XZ translate
+///        Middle &  Right button: Y translate
+///        Scroll wheel: zoom in/out
 class OrbitCameraControlXZ : public OrbitCameraControlXY {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -21,7 +26,8 @@ public:
 
   virtual std::string name() const override { return "OrbitCameraControlXZ"; }
   virtual void load(std::istream& ist) override;
-  virtual void save(std::ostream& ost) const override;};
+  virtual void save(std::ostream& ost) const override;
+};
 
 }  // namespace guik
 

@@ -16,7 +16,7 @@ int main(int argc, char** argv) {
       viewer->update_drawable(
         "cube_" + std::to_string(x) + "_" + std::to_string(y),
         glk::Primitives::cube(),
-        guik::FlatColor(color, transform).add("info_values", Eigen::Vector4i(x, y, 0, 0)));
+        guik::FlatColor(color, transform).set_info_values(x, y, 0, 0));
     }
   }
 

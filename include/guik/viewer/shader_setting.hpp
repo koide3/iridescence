@@ -352,6 +352,16 @@ public:
   /// @brief  Set VERTEX_COLORMAP color range.
   ShaderSetting& set_colormap_range(const Eigen::Vector2f& minmax);
 
+  /// @brief Set the values written to the info buffer for picking (read with LightViewerContext::pick_info()).
+  /// @note  Requires enable_info_buffer(). Pixels of the background and of drawables without info values
+  ///        are (-1, -1, -1, -1): keep at least one component that never becomes -1 (e.g., the last one)
+  ///        to distinguish the object from the background.
+  ShaderSetting& set_info_values(int i1, int i2, int i3, int i4);
+
+  /// @brief Set the values written to the info buffer for picking (read with LightViewerContext::pick_info()).
+  /// @note  See set_info_values(int, int, int, int).
+  ShaderSetting& set_info_values(const Eigen::Vector4i& info);
+
   // Point size and scale
   /// @brief Get point size scale factor.
   float point_scale() const;

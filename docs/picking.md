@@ -42,9 +42,9 @@ viewer->enable_info_buffer();
 
 // Draw green and blue cubes with info_values == {1, 0, 0, 0} and {2, 0, 0, 0} respectively
 viewer->update_drawable("cube1", glk::Primitives::cube(),
-  guik::FlatGreen().add("info_values", Eigen::Vector4i(1, 0, 0, 0)));
+  guik::FlatGreen().set_info_values(1, 0, 0, 0));
 viewer->update_drawable("cube2", glk::Primitives::cube(),
-  guik::FlatBlue().add("info_values", Eigen::Vector4i(2, 0, 0, 0)).translate({2.0, 0.0, 0.0}));
+  guik::FlatBlue().set_info_values(2, 0, 0, 0).translate({2.0, 0.0, 0.0}));
 
 viewer->register_ui_callback("ui", [&] {
   auto& io = ImGui::GetIO();

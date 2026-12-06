@@ -23,12 +23,18 @@
 #include <glk/io/ply_io.hpp>
 #include <glk/mesh_rendering_options.hpp>
 #include <glk/primitives/primitives.hpp>
+#include <glk/frame_buffer.hpp>
+#include <glk/texture_renderer.hpp>
+#include <glk/texture_renderer_input.hpp>
 #include <glk/effects/screen_effect.hpp>
+#include <glk/effects/plain_rendering.hpp>
 #include <glk/effects/naive_screen_space_ambient_occlusion.hpp>
 #include <glk/effects/screen_space_ambient_occlusion.hpp>
+#include <glk/effects/screen_scape_attribute_estimation.hpp>
 #include <glk/effects/screen_space_lighting.hpp>
 
 #include "py_drawable.hpp"
+#include "py_screen_effect.hpp"
 
 namespace py = pybind11;
 bool check_valid_points(const py::array_t<float, py::array::c_style | py::array::forcecast>& points) {
@@ -1568,16 +1574,263 @@ Returns:
     Created texture, or None if the image shape is invalid.
 )doc");
 
+  // glk::FrameBuffer
+  py::class_<glk::FrameBuffer>(glk_, "FrameBuffer", R"doc(OpenGL frame buffer object with color and depth texture attachments.
+All methods must be called in the thread that owns the OpenGL context.
+)doc")
+    .def(
+      py::init<const Eigen::Vector2i&, int, bool>(),
+      py::arg("size"),
+      py::arg("num_color_buffers") = 1,
+      py::arg("use_depth") = true,
+      R"doc(Create a frame buffer.
+
+Args:
+    size: Frame buffer size (width, height).
+    num_color_buffers: Number of RGBA8 color buffers (attached to layouts 0, 1, ...). At most 5.
+    use_depth: If True, a depth buffer (GL_DEPTH_COMPONENT32F) is attached.
+)doc")
+    .def("bind", &glk::FrameBuffer::bind, "Bind the frame buffer and set the viewport to its size.")
+    .def("unbind", &glk::FrameBuffer::unbind, "Bind the default frame buffer (0), not the previously bound one, and restore the viewport saved by bind().")
+    .def("size", &glk::FrameBuffer::size, "Frame buffer size (width, height).")
+    .def("set_size", &glk::FrameBuffer::set_size, py::arg("size"), "Resize the frame buffer. All the attached textures are re-created and their contents are discarded.")
+    .def("num_color_buffers", &glk::FrameBuffer::num_color_buffers, "Number of color buffers.")
+    .def("has_depth", &glk::FrameBuffer::has_depth, "Whether the frame buffer has a depth buffer.")
+    .def(
+      "color",
+      [](glk::FrameBuffer& frame_buffer, int i) -> glk::Texture& { return frame_buffer.color(i); },
+      py::arg("i") = 0,
+      py::return_value_policy::reference_internal,
+      "The i-th color buffer texture. Raises IndexError if out of range.")
+    .def(
+      "depth",
+      [](glk::FrameBuffer& frame_buffer) -> glk::Texture& {
+        if (!frame_buffer.has_depth()) {
+          throw std::runtime_error("the frame buffer does not have a depth buffer");
+        }
+        return frame_buffer.depth();
+      },
+      py::return_value_policy::reference_internal,
+      "Depth buffer texture. Raises RuntimeError if the frame buffer has no depth buffer.")
+    .def(
+      "add_color_buffer",
+      &glk::FrameBuffer::add_color_buffer,
+      py::arg("layout"),
+      py::arg("internal_format"),
+      py::arg("format"),
+      py::arg("type"),
+      py::return_value_policy::reference_internal,
+      R"doc(Add a color buffer.
+
+Args:
+    layout: Output layout location in the fragment shader (attached to gl.COLOR_ATTACHMENT0 + layout).
+    internal_format: Internal format of the texture (e.g., gl.RGBA32F).
+    format: Format of the texture (e.g., gl.RGBA).
+    type: Data type of the texture (e.g., gl.FLOAT).
+
+Returns:
+    Added color buffer texture.
+)doc")
+    .def(
+      "add_depth_buffer",
+      &glk::FrameBuffer::add_depth_buffer,
+      py::arg("internal_format") = GL_DEPTH_COMPONENT32F,
+      py::arg("format") = GL_DEPTH_COMPONENT,
+      py::arg("type") = GL_FLOAT,
+      py::return_value_policy::reference_internal,
+      "Add (or replace) the depth buffer. Returns the depth buffer texture.");
+
+  // glk::TextureRendererInput
+  py::class_<glk::TextureRendererInput, std::shared_ptr<glk::TextureRendererInput>>(glk_, "TextureRendererInput", R"doc(Named parameters passed from the viewer to ScreenEffect.draw().
+Stores 4x4 float matrices and unsigned integers (e.g., texture IDs) by name.
+The viewer sets "view_matrix", "projection_matrix" (4x4 matrices), and
+"normal_texture" (texture ID) when the normal buffer is enabled.
+Matrices and integers are stored separately: the same name can hold both.
+)doc")
+    .def(py::init<>())
+    .def(
+      "set",
+      [](glk::TextureRendererInput& input, const std::string& name, const Eigen::Matrix4f& value) { input.set(name, value); },
+      py::arg("name"),
+      py::arg("value"),
+      "Set (or overwrite) a 4x4 matrix parameter.")
+    .def(
+      "set",
+      [](glk::TextureRendererInput& input, const std::string& name, unsigned int value) { input.set(name, value); },
+      py::arg("name"),
+      py::arg("value"),
+      "Set (or overwrite) an unsigned integer parameter.")
+    .def(
+      "get_matrix",
+      [](const glk::TextureRendererInput& input, const std::string& name) { return input.get<Eigen::Matrix4f>(name); },
+      py::arg("name"),
+      "Get a 4x4 matrix parameter. Returns None if no matrix parameter has the given name.")
+    .def(
+      "get_uint",
+      [](const glk::TextureRendererInput& input, const std::string& name) { return input.get<unsigned int>(name); },
+      py::arg("name"),
+      "Get an unsigned integer parameter. Returns None if no integer parameter has the given name.");
+
+  // glk::TextureRenderer
+  py::class_<glk::TextureRenderer>(glk_, "TextureRenderer", R"doc(Draws a full-screen quad into the currently bound frame buffer.
+Used to copy textures and to run screen-space effect shaders.
+Must be created and used in the thread that owns the OpenGL context.
+)doc")
+    .def(py::init<>())
+    .def(
+      "draw",
+      [](glk::TextureRenderer& renderer, const glk::Texture& color_texture) { renderer.draw(color_texture); },
+      py::arg("color_texture"),
+      "Draw the color texture into the currently bound frame buffer without any processing (uses PlainRendering).")
+    .def(
+      "draw_plain",
+      &glk::TextureRenderer::draw_plain,
+      py::arg("shader"),
+      R"doc(Draw a full-screen quad with the given shader.
+This method does not call shader.use(): the caller must use the shader and bind its textures and uniforms beforehand.
+The shader must have a "vec3 vert_position" input (NDC coordinates in [-1, 1]).
+)doc");
+
   // glk::ScreenEffect
-  py::class_<glk::ScreenEffect, std::shared_ptr<glk::ScreenEffect>>(glk_, "ScreenEffect");
-  py::class_<glk::NaiveScreenSpaceAmbientOcclusion, glk::ScreenEffect, std::shared_ptr<glk::NaiveScreenSpaceAmbientOcclusion>>(glk_, "NaiveScreenSpaceAmbientOcclusion")
+  const auto screen_effect_draw = [](glk::ScreenEffect& effect,
+                                     const glk::TextureRenderer& renderer,
+                                     const glk::Texture& color_texture,
+                                     const glk::Texture& depth_texture,
+                                     const glk::TextureRendererInput::Ptr& input,
+                                     glk::FrameBuffer* frame_buffer) {
+    effect.draw(renderer, color_texture, depth_texture, input ? input : std::make_shared<glk::TextureRendererInput>(), frame_buffer);
+  };
+  const char* screen_effect_draw_doc = R"doc(Draw the screen effect.
+
+Args:
+    renderer: Texture renderer used to draw full-screen quads.
+    color_texture: Color texture of the rendered scene.
+    depth_texture: Depth texture of the rendered scene.
+    input: Additional inputs (e.g., "view_matrix" and "projection_matrix"). None is treated as an empty input.
+    frame_buffer: Frame buffer to write the result to. If None, the result is written to the currently bound frame buffer.
+)doc";
+
+  py::class_<glk::ScreenEffect, PyScreenEffect, py::smart_holder>(glk_, "ScreenEffect", R"doc(Base class of screen-space post-processing effects.
+An effect reads the color and depth textures of the rendered scene and writes the result to a frame buffer.
+Set it to the viewer with viewer.set_screen_effect(effect).
+
+Screen effects can be implemented in Python by overriding draw() (and optionally set_size()):
+
+    class Grayscale(glk.ScreenEffect):
+      def __init__(self):
+        super().__init__()  # Mandatory
+        self.shader = glk.GLSLShader()  # vertex shader with "in vec3 vert_position;" + fragment shader
+        ...
+
+      def draw(self, renderer, color_texture, depth_texture, input, frame_buffer):
+        if frame_buffer is not None:
+          frame_buffer.bind()
+        self.shader.use()
+        color_texture.bind(gl.TEXTURE0)
+        renderer.draw_plain(self.shader)
+        color_texture.unbind(gl.TEXTURE0)
+        self.shader.unuse()
+        if frame_buffer is not None:
+          frame_buffer.unbind()
+
+draw() is called every frame in the rendering thread. The arguments other than input are owned by the viewer
+and must not be kept after draw() returns. See examples/py_custom_screen_effect.py.
+)doc")
+    .def(py::init<>())
+    .def(
+      "set_size",
+      &glk::ScreenEffect::set_size,
+      py::arg("size"),
+      "Set the size (canvas size in pixels). Called when the effect is set to the viewer and whenever the canvas size changes.")
+    .def(
+      "draw",
+      screen_effect_draw,
+      py::arg("renderer"),
+      py::arg("color_texture"),
+      py::arg("depth_texture"),
+      py::arg("input") = py::none(),
+      py::arg("frame_buffer") = py::none(),
+      screen_effect_draw_doc);
+
+  py::class_<glk::PlainRendering, glk::ScreenEffect, py::smart_holder>(glk_, "PlainRendering", "Screen effect that copies the color texture without any processing.")
+    .def(py::init<>())
+    // Defining draw() hides the overloads of the base class, so the base one is defined again
+    .def(
+      "draw",
+      screen_effect_draw,
+      py::arg("renderer"),
+      py::arg("color_texture"),
+      py::arg("depth_texture"),
+      py::arg("input") = py::none(),
+      py::arg("frame_buffer") = py::none(),
+      screen_effect_draw_doc)
+    .def(
+      "draw",
+      [](glk::PlainRendering& effect, const glk::TextureRenderer& renderer, const glk::Texture& color_texture) { effect.draw(renderer, color_texture); },
+      py::arg("renderer"),
+      py::arg("color_texture"),
+      "Draw the color texture into the currently bound frame buffer.");
+
+  py::class_<glk::NaiveScreenSpaceAmbientOcclusion, glk::ScreenEffect, py::smart_holder>(
+    glk_,
+    "NaiveScreenSpaceAmbientOcclusion",
+    "Naive screen-space ambient occlusion (SSAO) effect.")
     .def(py::init<>());
-  py::class_<glk::ScreenSpaceAmbientOcclusion, glk::ScreenEffect, std::shared_ptr<glk::ScreenSpaceAmbientOcclusion>>(glk_, "ScreenSpaceAmbientOcclusion").def(py::init<>());
-  py::class_<glk::ScreenSpaceLighting, glk::ScreenEffect, std::shared_ptr<glk::ScreenSpaceLighting>> ssli(glk_, "ScreenSpaceLighting");
+
+  py::class_<glk::ScreenSpaceAmbientOcclusion, glk::ScreenEffect, py::smart_holder>(
+    glk_,
+    "ScreenSpaceAmbientOcclusion",
+    "Screen-space ambient occlusion (SSAO) effect with normal estimation and bilateral filtering.")
+    .def(py::init<const Eigen::Vector2i&>(), py::arg("size") = Eigen::Vector2i(1920, 1080), "The size is overwritten by the canvas size when the effect is set to the viewer.");
+
+  // glk::ScreenSpaceAttributeEstimation
+  py::class_<glk::ScreenSpaceAttributeEstimation, glk::ScreenEffect, py::smart_holder> ssae(
+    glk_,
+    "ScreenSpaceAttributeEstimation",
+    R"doc(Screen-space estimation of positions, normals, and ambient occlusion from the depth buffer.
+The estimated attributes are available via position(), normal(), and occlusion() after draw().
+If a buffer type other than NONE is set, the buffer is rendered to the frame buffer for visualization.
+)doc");
+
+  py::enum_<glk::ScreenSpaceAttributeEstimation::BufferType>(ssae, "BufferType")
+    .value("NONE", glk::ScreenSpaceAttributeEstimation::BufferType::NONE)
+    .value("DEPTH", glk::ScreenSpaceAttributeEstimation::BufferType::DEPTH)
+    .value("POSITION", glk::ScreenSpaceAttributeEstimation::BufferType::POSITION)
+    .value("SMOOTHED_POSITION_X", glk::ScreenSpaceAttributeEstimation::BufferType::SMOOTHED_POSITION_X)
+    .value("SMOOTHED_POSITION", glk::ScreenSpaceAttributeEstimation::BufferType::SMOOTHED_POSITION)
+    .value("NORMAL", glk::ScreenSpaceAttributeEstimation::BufferType::NORMAL)
+    .value("SSAO", glk::ScreenSpaceAttributeEstimation::BufferType::SSAO)
+    .value("SMOOTHED_SSAO_X", glk::ScreenSpaceAttributeEstimation::BufferType::SMOOTHED_SSAO_X)
+    .value("SMOOTHED_SSAO", glk::ScreenSpaceAttributeEstimation::BufferType::SMOOTHED_SSAO)
+    .export_values();
+
+  ssae
+    .def(
+      py::init<const Eigen::Vector2i&, glk::ScreenSpaceAttributeEstimation::BufferType>(),
+      py::arg("size") = Eigen::Vector2i(1920, 1080),
+      py::arg("rendering_type") = glk::ScreenSpaceAttributeEstimation::BufferType::NONE,
+      R"doc(Create a screen-space attribute estimation effect.
+
+Args:
+    size: Buffer size. Overwritten by the canvas size when the effect is set to the viewer.
+    rendering_type: Buffer rendered to the frame buffer. NONE renders nothing.
+)doc")
+    .def("set_smooth_normal", &glk::ScreenSpaceAttributeEstimation::set_smooth_normal, py::arg("smooth_normal"), "If True, normals are estimated from smoothed positions.")
+    .def("set_rendering_buffer", &glk::ScreenSpaceAttributeEstimation::set_rendering_buffer, py::arg("buffer_type"), "Set the buffer rendered to the frame buffer.")
+    .def("position", &glk::ScreenSpaceAttributeEstimation::position, py::return_value_policy::reference_internal, "Estimated position texture.")
+    .def("normal", &glk::ScreenSpaceAttributeEstimation::normal, py::return_value_policy::reference_internal, "Estimated normal texture.")
+    .def("occlusion", &glk::ScreenSpaceAttributeEstimation::occlusion, py::return_value_policy::reference_internal, "Estimated (smoothed) occlusion texture.");
+
+  // glk::ScreenSpaceLighting
+  py::class_<glk::ScreenSpaceLighting, glk::ScreenEffect, py::smart_holder> ssli(
+    glk_,
+    "ScreenSpaceLighting",
+    "Screen-space lighting effect. Requires viewer.enable_normal_buffer() and per-vertex normals for best results.");
 
   // enums
   py::enum_<glk::ScreenSpaceLighting::DIFFUSE_MODEL>(ssli, "DIFFUSE_MODEL")
     .value("ZERO", glk::ScreenSpaceLighting::DIFFUSE_MODEL::ZERO)
+    .value("ONE", glk::ScreenSpaceLighting::DIFFUSE_MODEL::ONE)
     .value("LAMBERT", glk::ScreenSpaceLighting::DIFFUSE_MODEL::LAMBERT)
     .value("DISNEY", glk::ScreenSpaceLighting::DIFFUSE_MODEL::DISNEY)
     .value("NORMALIZED_DISNEY", glk::ScreenSpaceLighting::DIFFUSE_MODEL::NORMALIZED_DISNEY)
@@ -1603,27 +1856,80 @@ Returns:
     .value("IRIDESCENCE3", glk::ScreenSpaceLighting::IRIDESCENCE_MODEL::IRIDESCENCE3)
     .export_values();
 
-  ssli.def(py::init<>())
-    .def("num_lights", &glk::ScreenSpaceLighting::num_lights, "Number of lights.")
+  ssli
+    .def(
+      py::init<const Eigen::Vector2i&, bool>(),
+      py::arg("size") = Eigen::Vector2i(1920, 1080),
+      py::arg("use_splatting") = false,
+      R"doc(Create a screen-space lighting effect.
+
+Args:
+    size: Buffer size. Overwritten by the canvas size when the effect is set to the viewer.
+    use_splatting: If True, positions and normals are estimated with screen-space splatting instead of the depth buffer.
+)doc")
+    .def("position", &glk::ScreenSpaceLighting::position, py::return_value_policy::reference_internal, "Estimated position texture.")
+    .def("normal", &glk::ScreenSpaceLighting::normal, py::return_value_policy::reference_internal, "Estimated normal texture.")
+    .def("occlusion", &glk::ScreenSpaceLighting::occlusion, py::return_value_policy::reference_internal, "Estimated occlusion texture.")
     .def("set_diffuse_model", &glk::ScreenSpaceLighting::set_diffuse_model, py::arg("model"))
     .def("set_specular_model", &glk::ScreenSpaceLighting::set_specular_model, py::arg("model"))
     .def("set_occlusion_model", &glk::ScreenSpaceLighting::set_occlusion_model, py::arg("model"))
     .def("set_iridescence_model", &glk::ScreenSpaceLighting::set_iridescence_model, py::arg("model"))
+    .def("get_albedo", &glk::ScreenSpaceLighting::get_albedo)
+    .def("get_roughness", &glk::ScreenSpaceLighting::get_roughness)
+    .def("set_albedo", &glk::ScreenSpaceLighting::set_albedo, py::arg("albedo"))
+    .def("set_roughness", &glk::ScreenSpaceLighting::set_roughness, py::arg("roughness"))
+    .def("num_lights", &glk::ScreenSpaceLighting::num_lights, "Number of lights.")
     .def(
       "set_light",
-      [](glk::ScreenSpaceLighting& effect, int i, const Eigen::Vector3f& pos, const Eigen::Vector4f& color) { return effect.set_light(i, pos, color); },
+      [](glk::ScreenSpaceLighting& effect, int i, const Eigen::Vector3f& pos, const Eigen::Vector4f& color) { effect.set_light(i, pos, color); },
       py::arg("i"),
       py::arg("pos"),
       py::arg("color"),
-      R"doc(Set a point light.
+      R"doc(Set a point light. Lights are added if i >= num_lights().
 
 Args:
     i: Light index.
     pos: Light position.
     color: Light color (RGBA).
 )doc")
-    .def("set_albedo", &glk::ScreenSpaceLighting::set_albedo, py::arg("albedo"))
-    .def("set_roughness", &glk::ScreenSpaceLighting::set_roughness, py::arg("roughness"));
+    .def(
+      "set_light",
+      [](glk::ScreenSpaceLighting& effect, int i, const Eigen::Vector3f& pos, const Eigen::Vector4f& color, const Eigen::Vector2f& attenuation, float max_range) {
+        effect.set_light(i, pos, color, attenuation, max_range);
+      },
+      py::arg("i"),
+      py::arg("pos"),
+      py::arg("color"),
+      py::arg("attenuation"),
+      py::arg("max_range"),
+      R"doc(Set a point light with attenuation. Lights are added if i >= num_lights().
+
+Args:
+    i: Light index.
+    pos: Light position.
+    color: Light color (RGBA).
+    attenuation: Attenuation coefficients.
+    max_range: Maximum range of the light.
+)doc")
+    .def(
+      "set_directional_light",
+      &glk::ScreenSpaceLighting::set_directional_light,
+      py::arg("i"),
+      py::arg("direction"),
+      py::arg("color"),
+      "Set a directional light. Lights are added if i >= num_lights().")
+    .def("is_light_directional", &glk::ScreenSpaceLighting::is_light_directional, py::arg("i"))
+    .def("get_light_range", &glk::ScreenSpaceLighting::get_light_range, py::arg("i"))
+    .def("get_light_attenuation", &glk::ScreenSpaceLighting::get_light_attenuation, py::arg("i"))
+    .def("get_light_pos", &glk::ScreenSpaceLighting::get_light_pos, py::arg("i"))
+    .def("get_light_dir", &glk::ScreenSpaceLighting::get_light_dir, py::arg("i"))
+    .def("get_light_color", &glk::ScreenSpaceLighting::get_light_color, py::arg("i"))
+    .def("set_light_directional", &glk::ScreenSpaceLighting::set_light_directional, py::arg("i"), py::arg("directional"))
+    .def("set_light_range", &glk::ScreenSpaceLighting::set_light_range, py::arg("i"), py::arg("range"))
+    .def("set_light_attenuation", &glk::ScreenSpaceLighting::set_light_attenuation, py::arg("i"), py::arg("attenuation"))
+    .def("set_light_pos", &glk::ScreenSpaceLighting::set_light_pos, py::arg("i"), py::arg("pos"))
+    .def("set_light_dir", &glk::ScreenSpaceLighting::set_light_dir, py::arg("i"), py::arg("dir"))
+    .def("set_light_color", &glk::ScreenSpaceLighting::set_light_color, py::arg("i"), py::arg("color"));
 
   // methods
   glk_.def("get_data_path", glk::get_data_path, "Get the path to the data directory (shaders, fonts, etc.).");

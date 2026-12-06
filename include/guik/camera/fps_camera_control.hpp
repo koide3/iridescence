@@ -6,6 +6,7 @@
 
 namespace guik {
 
+/// @brief First-person shooter (FPS) camera control.
 class FPSCameraControl : public CameraControl, public ProjectionControl {
 public:
   EIGEN_MAKE_ALIGNED_OPERATOR_NEW
@@ -57,7 +58,7 @@ private:
 
   Eigen::Vector2i size;
   double fovy;
-  double near_; // near, far are reserved words in MSVC!
+  double near_;  // near, far are reserved words in MSVC!
   double far_;
 
   double mouse_sensitivity_yaw;

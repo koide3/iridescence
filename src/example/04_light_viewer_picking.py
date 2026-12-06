@@ -12,7 +12,7 @@ for x in range(-5, 6):
     transform[:3, 3] = [x, y, 0.0]
 
     # draw boxes with unique IDs
-    shader_setting = guik.FlatColor((x + 5) / 10.0, (y + 5) / 10.0, 1.0, 1.0, transform).addi('info_values', numpy.array([x, y, 0, 0], dtype=numpy.int32))
+    shader_setting = guik.FlatColor((x + 5) / 10.0, (y + 5) / 10.0, 1.0, 1.0, transform).set_info_values(x, y, 0, 0)
     viewer.update_drawable(f'cube_{x}_{y}', glk.primitives.cube(), shader_setting)
 
 
