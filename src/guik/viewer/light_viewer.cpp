@@ -331,10 +331,7 @@ void LightViewer::draw_ui() {
     ImGui::End();
   }
 
-  // mouse control
-  if (!ImGui::GetIO().WantCaptureMouse) {
-    canvas->mouse_control();
-  }
+  canvas->mouse_control();
 
   for (const auto& context : sub_contexts) {
     context.second->draw_gl();
